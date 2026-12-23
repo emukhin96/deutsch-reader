@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from jinja2 import Environment, FileSystemLoader
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
-from starlette.datastructures import UploadFile
+from starlette.datastructures import FormData, UploadFile
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
@@ -67,7 +67,12 @@ def route(path: str, handler: Callable[[Context], Response], method: str = "GET"
     async def endpoint(request: Request) -> Response:
         if request.method == "POST" and not _same_origin(request):
             return PlainTextResponse("Запрос пришёл с другого сайта.", 403)
-        return await run_in_threadpool(work, request, await _read_form(request) if public or _token(request) else {})
+        form = await _read_form(request) if public or _token(request) else {}
+        try:
+            return await run_in_threadpool(work, request, form)
+        finally:
+            if isinstance(form, FormData):
+                await form.close()
 
     def work(request: Request, form) -> Response:
         con = request.app.state.con_factory()

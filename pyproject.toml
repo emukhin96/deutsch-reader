@@ -20,7 +20,12 @@ align = ["bertalign>=2.0.1"]
 reader = "reader.cli:main"
 
 [dependency-groups]
-dev = ["httpx>=0.27", "playwright>=1.48", "pytest>=8"]
+dev = [
+    "httpx2",
+    "playwright>=1.48",
+    "pytest>=8",
+    "pytest-xdist>=3.9.0",
+]
 
 [build-system]
 requires = ["hatchling"]

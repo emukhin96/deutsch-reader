@@ -3,10 +3,9 @@
 {% block title %}{{ view.book.title }}{% endblock %}
 {% block body_class %} class="reading"{% endblock %}
 {% block body %}
-<header class="top"><a class="round" href="/" aria-label="Библиотека">{{ p.icon('back') }}</a><h1 lang="de">{{ view.book.title }}</h1>
+<header class="top"><a class="round" href="/" aria-label="Библиотека">{{ p.icon('back') }}</a><h1 id="title" lang="de">{{ view.book.title }}</h1><div id="offline" role="status" hidden>{{ p.icon('off') }}<span></span></div>
 <a class="round" href="/books/{{ view.book.id }}/contents" aria-label="Оглавление">{{ p.icon('list') }}</a>
 <button class="round" id="look" aria-label="Вид" aria-expanded="false">{{ p.icon('type') }}</button></header>
-<div id="offline" class="note off" role="status" hidden>{{ p.icon('off') }}<span></span></div>
 <main id="frame" data-book="{{ view.book.id }}" data-chapter="{{ view.n }}" data-chapters="{{ view.total }}" data-last="{{ last }}"
  data-place="{{ place.sentence }}" data-place-chapter="{{ place.chapter }}" data-version="{{ place.version }}">
 <div id="clip"><div id="text">
@@ -21,7 +20,6 @@
 </p>{% endif %}</div>
 {% endfor %}
 </div></div></main>
-<div id="return" class="pill" hidden><button class="button main" id="to-place"></button><button class="button" id="from-here">Читать отсюда</button></div>
 <div id="note" class="note" role="status" hidden><span></span><button id="undo" hidden>Отменить</button></div>
 <section id="sheet" class="sheet" hidden></section>
 <section id="view" class="sheet" aria-label="Вид" hidden>
@@ -36,6 +34,7 @@
 {% endfor %}
 <button class="button main" id="view-done">Готово</button></section>
 <footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
+<div id="return" class="pill" hidden><button class="button main" id="to-place"></button><button class="button" id="from-here">Читать отсюда</button></div>
 <button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>
 <script src="/static/reader.js"></script>
 {% endblock %}
