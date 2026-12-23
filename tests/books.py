@@ -36,6 +36,8 @@ def epub(path: Path, chapters, title="Die Verwandlung", author="Franz Kafka", ex
            f"<dc:creator>{author}</dc:creator><dc:language>{lang}</dc:language></metadata>"
            f"<manifest>{items}</manifest><spine>{spine}</spine></package>")
     with zipfile.ZipFile(path, "w") as z:
+        write = z.writestr
+        z.writestr = lambda name, body: write(zipfile.ZipInfo(name), body)  # без времени: одинаковые книги дают одинаковый файл
         z.writestr("mimetype", "application/epub+zip")
         z.writestr("META-INF/container.xml", CONTAINER)
         z.writestr("OEBPS/book.opf", opf)

@@ -108,10 +108,11 @@ var Reader = (function () {
 
   function relayout() {
     if (!api.ready) return;
-    var anchor = first(page), mark = selected, was = following;
+    var anchor = first(page), mark = selected, was = following, asking = !$('sheet').hasAttribute('hidden');
     layout();
     turnTo(was ? pageOf(place.sentence) : pageOf(anchor));
     if (mark) select(mark, true);
+    setHidden($('sheet'), !asking);  /* поворот экрана и загрузка шрифта не закрывают вопрос */
   }
 
   /* ---------------------------------------------------------------- связь и место чтения */

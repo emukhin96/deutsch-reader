@@ -491,3 +491,14 @@ def test_s7_failed_translation(open_reader, con):
     r = open_reader().open()
     r.page.get_by_text("Русский перевод не подготовился.").wait_for()
     assert r.page.locator("#translation a").get_attribute("href") == "/books/1/materials"
+
+
+def test_s85_question_survives_rotation(open_reader, con, book):
+    kindle, phone = open_reader("kindle").open(), open_reader("phone").open()
+    device = con.execute("select id from device where name = 'iPhone'").fetchone()[0]
+    places.save_place(con, book, 45, places.open_place(con, book).version, device)
+    kindle.next()
+    kindle.page.get_by_text("На iPhone вы ушли дальше").wait_for()
+    kindle.page.set_viewport_size({"width": 820, "height": 620})
+    kindle.page.wait_for_timeout(200)
+    assert kindle.page.get_by_text("На iPhone вы ушли дальше").is_visible()
