@@ -271,7 +271,7 @@ def contents_page(c: Context) -> Response:
     if book["state"] == "недоступна":
         return go(f"/books/{book['id']}")
     at = [c.request.query_params.get(k, "") for k in ("chapter", "sentence")]
-    back = f"/books/{book['id']}" + ("/chapters/{}#s{}".format(*at) if all(v.isdecimal() for v in at) else "")
+    back = f"/books/{book['id']}" + ("/chapters/{}#at-{}".format(*at) if all(v.isdecimal() for v in at) else "")
     return c.page("contents.html", back=back, book=book, chapters=library.chapters(c.con, book["id"]), place=places.open_place(c.con, book["id"]))
 
 
@@ -294,12 +294,7 @@ def save_place(c: Context) -> Response:
 
 
 def _back_to_text(c: Context, pair: sqlite3.Row) -> str:
-    return f"/books/{pair['book_id']}/chapters/{library.chapter_of(c.con, pair['book_id'], pair['de_from'])}#s{pair['de_from']}"
-
-
-def confirm_pair(c: Context) -> Response:
-    align.confirm(c.con, c.args["id"])
-    return Response(status_code=204)
+    return f"/books/{pair['book_id']}/chapters/{library.chapter_of(c.con, pair['book_id'], pair['de_from'])}#at-{pair['de_from']}"
 
 
 def pair_page(c: Context, status: int = 200, error: str | None = None) -> Response:
@@ -369,7 +364,6 @@ def create_app(con_factory: Callable[[], sqlite3.Connection], on_upload: Callabl
         route("/books/{book:int}/delete", delete_book, "POST"),
         route("/materials/{id:int}/retry", retry, "POST"),
         route("/pairs/{id:int}", pair_page),
-        route("/pairs/{id:int}/confirm", confirm_pair, "POST"),
         route("/pairs/{id:int}/boundary", move_boundary, "POST"),
         Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
     ])

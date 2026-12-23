@@ -63,6 +63,67 @@ def book(con, tmp_path):
     return book_id
 
 
+PLACES = ["im Zimmer", "auf dem Hof", "am Fenster", "unter dem Tisch", "hinter der Tür"]
+
+
+def prose(paragraphs):
+    """Проза с абзацами разной длины: от одной реплики до девяти предложений."""
+    n, out = 0, []
+    for i in range(paragraphs):
+        de, ru = [], []
+        for _ in range([1, 4, 2, 9, 1, 6, 3][i % 7]):
+            n += 1
+            words = [2, 14, 5, 22, 8, 3, 11][n % 7]
+            de.append(f"Satz {n} steht " + " und ".join(PLACES[(n + k) % 5] for k in range(words // 2)) + ".")
+            ru.append(f"Фраза {n} стоит " + " и ещё ".join("рядом с окном" for _ in range(words // 2)) + ".")
+        out.append((de, ru))
+    return out
+
+
+@pytest.fixture
+def long_book(con, tmp_path):
+    """Две главы прозы. Одна пара пересекает границу абзаца, другая границу главы."""
+    pars = prose(42)
+    halves = (pars[:28], pars[28:])
+    de = [(t, [" ".join(d) for d, _ in half]) for t, half in zip(("I", "II"), halves)]
+    ru = [(t, [" ".join(r) for _, r in half]) for t, half in zip(("I", "II"), halves)]
+    book_id = library.add_book(con, books.epub(tmp_path / "lde.epub", de), "lde.epub")
+    library.add_translation(con, book_id, books.epub(tmp_path / "lru.epub", ru, lang="ru"), "lru.epub")
+    total = sum(len(d) for d, _ in pars)
+    edge = sum(len(d) for d, _ in halves[0])
+    joined = [4, edge - 1]  # предложения 5 и 6 стоят в разных абзацах, edge и edge + 1 в разных главах
+    beads, i = [], 0
+    while i < total:
+        step = 2 if i in joined else 1
+        beads.append((list(range(i, i + step)),) * 2)
+        i += step
+    worker = Worker(db.connect, FakeEngine(beads, [0.9] * len(beads)))
+    while worker.run_once():
+        pass
+    rows = con.execute("select de_from, de_to from pair where book_id = ? and de_to > de_from", (book_id,)).fetchall()
+    assert [tuple(r) for r in rows] == [(5, 6), (edge, edge + 1)]
+    return book_id
+
+
+# Для каждой пары: на какой странице все её строки видны целиком. Пара выше экрана может делиться.
+SPLIT_PAIRS = """() => {
+  const clip = document.getElementById('clip'), frame = document.getElementById('frame'), found = {}, bad = [];
+  const pairs = [...document.querySelectorAll('[data-pair]:not(.missing)')].map(ru => {
+    const parts = getComputedStyle(ru.parentNode).display === 'none' ? [] : [ru];
+    for (let n = +ru.dataset.from; n <= +ru.dataset.to; n++) if (document.getElementById('s' + n)) parts.push(document.getElementById('s' + n));
+    return [ru.dataset.from, parts] });
+  const lh = e => parseFloat(getComputedStyle(e.parentNode).lineHeight);
+  for (let i = 0; i < Reader.pages(); i++) { Reader.turnTo(i); const c = clip.getBoundingClientRect();
+    if (c.height > frame.clientHeight + 1) bad.push('page ' + i);
+    pairs.forEach(([n, parts]) => { if (parts.every(e => [...e.getClientRects()].every(q => {
+      const m = (q.top + q.bottom) / 2, h = lh(e) / 2; return m - h >= c.top - 1.5 && m + h <= c.bottom + 1.5 }))) found[n] = i }) }
+  pairs.forEach(([n, parts]) => { if (n in found) return;
+    let columns = {}; parts.forEach(e => { const tops = new Set([...e.getClientRects()].map(q => Math.round((q.top + q.bottom) / 2 / 6)));
+      const wide = frame.clientWidth >= 900; const k = wide ? e.className + e.tagName + (e.dataset.pair ? 'ru' : 'de') : 'one'; columns[k] = (columns[k] || 0) + tops.size * lh(e) });
+    if (Math.max(...Object.values(columns)) < frame.clientHeight - 60) bad.push(n) });
+  Reader.turnTo(0); return bad }"""
+
+
 class Reader:
     """Страница чтения глазами читателя."""
 

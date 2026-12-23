@@ -1,13 +1,14 @@
 /* Страница чтения: листание, пары и место чтения. ES5 и XMLHttpRequest, потому что страницу открывает и Kindle.
 
-   Глава загружена целиком. Страница показывает столько целых строк, сколько помещается на экран.
-   following: на странице есть место чтения, поэтому переход вперёд двигает его. */
+   Глава загружена целиком. Страница показывает столько целых пар, сколько помещается на экран.
+   following: на странице есть место чтения, поэтому переход вперёд двигает его.
+   asked: вопрос о месте после прыжка: 'open', 'closed' или null. */
 var Reader = (function () {
   var frame = $('frame'), clip = $('clip'), text = $('text'), data = frame.dataset;
   var kindle = document.documentElement.className.indexOf('kindle') >= 0;
   var book = +data.book, chapter = +data.chapter, chapters = +data.chapters, last = +data.last;
   var place = { sentence: +data.place, chapter: +data.placeChapter }, version = +data.version;
-  var pages = [], starts = [], page = 0, following = false, selected = 0;
+  var pages = [], starts = [], page = 0, following = false, selected = 0, asked = null;
   var api = { ready: false, page: function () { return page; }, pages: function () { return pages.length; },
               first: function () { return first(page); }, pageOf: pageOf, turnTo: turnTo,
               show: function (n) { turnTo(pageOf(n)); }, check: check, checkTranslation: checkTranslation };
@@ -18,37 +19,153 @@ var Reader = (function () {
 
   /* ---------------------------------------------------------------- страницы */
 
-  function layout() {
-    var origin = text.getBoundingClientRect().top, lines = [], bands = [], height = frame.clientHeight, start, end;
-    clip.style.height = 'auto';
-    starts = [];
-    each(text.querySelectorAll('h2, p'), function (block) {
-      var half = parseFloat(getComputedStyle(block).lineHeight) / 2;
-      each(block.tagName === 'H2' ? [block] : block.querySelectorAll('[data-s], [data-pair]'), function (el) {
-        var range = document.createRange();
-        range.selectNodeContents(el);
-        each(range.getClientRects(), function (r, i) {
+  /* Пары, которые нельзя разрезать: joined[n] значит, что после предложения n страница кончаться не может. */
+  function findJoined() {
+    var joined = {};
+    if (View.values.tr === 'hide') return joined;
+    each(text.querySelectorAll('[data-pair]'), function (el) {
+      for (var n = +el.getAttribute('data-from'); n < +el.getAttribute('data-to'); n++) joined[n] = true;
+    });
+    return joined;
+  }
+
+  /* Возвращает абзацы, которые прошлая раскладка разделила между страницами. */
+  function mergeParagraphs() {
+    each(text.querySelectorAll('.rest'), function (rest) {
+      var whole = rest.previousElementSibling;
+      each(['de', 'ru'], function (name) {
+        var from = rest.querySelector('.' + name), to = whole.querySelector('.' + name);
+        if (from && !to) whole.appendChild(from);
+        else while (from && from.firstChild) to.appendChild(from.firstChild);
+      });
+      text.removeChild(rest);
+    });
+  }
+
+  /* Делит абзац после предложения n. Русские предложения уходят вместе со своими немецкими. */
+  function splitAfter(par, n) {
+    var rest = par.cloneNode(false);
+    rest.className = 'par rest';
+    each(['de', 'ru'], function (name) {
+      var from = par.querySelector('.' + name), to, el;
+      if (!from) return;
+      el = from.firstElementChild;
+      while (el && +(el.getAttribute('data-s') || el.getAttribute('data-from')) <= n) el = el.nextElementSibling;
+      if (!el) return;
+      to = from.cloneNode(false);
+      while (el) { var next = el.nextSibling; to.appendChild(el); el = next; }
+      rest.appendChild(to);
+      if (!from.firstElementChild) par.removeChild(from);
+    });
+    text.insertBefore(rest, par.nextSibling);
+    return rest;
+  }
+
+  function half(p) { return parseFloat(getComputedStyle(p).lineHeight) / 2; }
+
+  function lastLine(el, h) {
+    var rects = el.getClientRects(), r = rects[rects.length - 1];
+    return (r.top + r.bottom) / 2 + h;
+  }
+
+  /* Места, где абзац можно разделить, и высота части до каждого из них. */
+  function cutsOf(par, joined) {
+    var de = par.querySelector('.de'), ru = par.querySelector('.ru'), spans = de ? de.children : [], cuts = [], shown, box, dBox, rBox, dh, rh;
+    if (spans.length < 2) return cuts;
+    shown = ru && ru.offsetHeight > 0;
+    box = par.getBoundingClientRect();
+    dBox = de.getBoundingClientRect();
+    dh = half(de);
+    if (shown) { rBox = ru.getBoundingClientRect(); rh = half(ru); }
+    each(spans, function (el, i) {
+      var n = +el.getAttribute('data-s'), bottom, k, pair = null;
+      if (i === spans.length - 1 || joined[n]) return;
+      bottom = lastLine(el, dh);
+      if (shown) for (k = 0; k < ru.children.length && +ru.children[k].getAttribute('data-from') <= n; k++)
+        if (!ru.children[k].classList.contains('missing')) pair = ru.children[k];
+      if (!pair) bottom -= box.top;
+      else if (rBox.top >= dBox.bottom - 1) bottom += lastLine(pair, rh) - dBox.bottom - box.top;  /* русский под немецким */
+      else bottom = Math.max(bottom, lastLine(pair, rh)) - box.top;
+      cuts.push({ n: n, height: bottom });
+    });
+    return cuts;
+  }
+
+  /* Пара выше экрана занимает несколько страниц. Они режутся между строками. */
+  function cutByLines(blocks, from, to, origin, height) {
+    var lines = [], bands = [], start, end;
+    each(blocks.slice(from, to + 1), function (block) {
+      each(block.tagName === 'H2' ? [block] : block.children, function (p) {
+        var h = half(p), range = document.createRange();
+        range.selectNodeContents(p);
+        each(range.getClientRects(), function (r) {
           var middle = (r.top + r.bottom) / 2 - origin;
-          if (!r.height) return;
-          lines.push([middle - half, middle + half]);
-          if (el.hasAttribute('data-s') && (!starts.length || starts[starts.length - 1].n !== +el.getAttribute('data-s')))
-            starts.push({ n: +el.getAttribute('data-s'), y: middle });
+          if (r.height && r.width) lines.push([middle - h, middle + h]);
         });
       });
     });
     lines.sort(function (a, b) { return a[0] - b[0]; });
-    each(lines, function (line) {  /* строки двух колонок и строка со значком «?» срастаются в одну полосу */
+    each(lines, function (line) {  /* строки двух колонок срастаются в одну полосу */
       var band = bands[bands.length - 1];
-      if (band && line[0] < band[1] - 3) band[1] = Math.max(band[1], line[1]);
-      else bands.push([line[0], line[1]]);
+      if (band && line[0] < band[1] - 3) band[1] = Math.max(band[1], line[1]); else bands.push([line[0], line[1]]);
     });
-    pages = [];
     each(bands, function (band) {
       if (start === undefined) start = band[0];
       else if (band[1] - start > height) { pages.push([start, end]); start = band[0]; }
       end = band[1];
     });
     if (start !== undefined) pages.push([start, end]);
+  }
+
+  /* Собирает страницы из целых пар. Абзац, который не помещается, делится между парами. */
+  function layout() {
+    var height = frame.clientHeight, joined, origin, blocks = [], start = 0, end, top, cuts, i, last;
+    clip.style.height = 'auto';
+    $('marks').innerHTML = '';
+    mergeParagraphs();
+    joined = findJoined();
+    origin = text.getBoundingClientRect().top;
+    pages = [];
+    each(text.children, function (el) { if (el.id !== 'marks') blocks.push(el); });
+
+    function box(k) { return blocks[k].getBoundingClientRect(); }
+    function split(k, n) { blocks.splice(k + 1, 0, splitAfter(blocks[k], n)); return k; }
+    function endsPair(k) {  /* после заголовка и внутри пары страница не кончается */
+      var spans = blocks[k].querySelectorAll('[data-s]');
+      return spans.length > 0 && !joined[+spans[spans.length - 1].getAttribute('data-s')];
+    }
+
+    while (start < blocks.length) {
+      top = box(start).top;
+      for (last = start; last < blocks.length && box(last).bottom - top <= height + 0.5; last++);
+      end = -1;
+      if (last === blocks.length) end = last - 1;
+      else {
+        cuts = cutsOf(blocks[last], joined);
+        for (i = cuts.length - 1; i >= 0 && end < 0; i--)
+          if (cuts[i].height <= height - (box(last).top - top)) end = split(last, cuts[i].n);
+        while (end < 0 && --last >= start) {
+          if (endsPair(last)) end = last;
+          else if ((cuts = cutsOf(blocks[last], joined)).length) end = split(last, cuts[cuts.length - 1].n);
+        }
+      }
+      if (end >= 0) pages.push([top - origin, box(end).bottom - origin]);
+      else {
+        for (last = start; end < 0; last++) {
+          if ((cuts = cutsOf(blocks[last], joined)).length) end = split(last, cuts[0].n);
+          else if (last === blocks.length - 1 || endsPair(last)) end = last;
+        }
+        cutByLines(blocks, start, end, origin, height);
+      }
+      start = end + 1;
+    }
+    if (!pages.length) pages.push([0, 0]);
+
+    starts = [];
+    each(text.querySelectorAll('[data-s]'), function (el) {
+      var r = el.getClientRects()[0];
+      if (r) starts.push({ n: +el.getAttribute('data-s'), y: (r.top + r.bottom) / 2 - origin });
+    });
   }
 
   function pageOf(n) {
@@ -73,20 +190,33 @@ var Reader = (function () {
 
   function turnTo(i) {
     page = Math.max(0, Math.min(pages.length - 1, i));
-    text.style.top = -pages[page][0] + 'px';
-    clip.style.height = pages[page][1] - pages[page][0] + 'px';
-    unmark();
+    text.style.top = -Math.floor(pages[page][0]) + 'px';
+    clip.style.height = Math.ceil(pages[page][1]) - Math.floor(pages[page][0]) + 'px';
     following = hasPlace(page);
-    refresh();
+    if (following) ask(null);
+    unmark();
   }
 
   function refresh() {
     $('where').textContent = 'Глава ' + chapter + ', ' + Math.floor(100 * first(page) / last) + ' %';
-    $('to-place').textContent = 'К месту чтения, глава ' + place.chapter;
-    setHidden($('return'), following);
-    setHidden($('where'), !following);
+    var pair = selected && pairOf(selected), marked = !!selected && (!!pair || !following), question = !marked && asked === 'open' && !following;
+    if (pair) $('pair-fix').href = '/pairs/' + pair.getAttribute('data-pair');
+    setHidden($('pair-fix'), !pair);
+    setHidden($('pair-here'), following);
+    setHidden($('pair-close'), !$('sheet').hasAttribute('hidden'));  /* у открытой панели свой крестик */
+    setHidden($('pair'), !marked);
+    setHidden($('return'), !question);
+    setHidden($('where'), marked || question);
     $('prev').disabled = page === 0 && chapter === 1;
     $('next').disabled = page === pages.length - 1 && chapter === chapters;
+  }
+
+  /* Вопрос о месте помнит вкладка, поэтому он переживает переход в соседнюю главу. */
+  function ask(value) {
+    asked = value;
+    try {
+      if (value) sessionStorage.setItem('ask:' + book, value); else sessionStorage.removeItem('ask:' + book);
+    } catch (e) { /* вопрос живёт до конца главы */ }
   }
 
   function turn(step) {
@@ -111,8 +241,8 @@ var Reader = (function () {
     var anchor = first(page), mark = selected, was = following, asking = !$('sheet').hasAttribute('hidden');
     layout();
     turnTo(was ? pageOf(place.sentence) : pageOf(anchor));
-    if (mark) select(mark, true);
-    setHidden($('sheet'), !asking);  /* поворот экрана и загрузка шрифта не закрывают вопрос */
+    if (mark) select(mark);
+    else setHidden($('sheet'), !asking);  /* поворот экрана и загрузка шрифта не закрывают вопрос */
   }
 
   /* ---------------------------------------------------------------- связь и место чтения */
@@ -224,6 +354,7 @@ var Reader = (function () {
 
   function conflict(other) {
     var ahead = other.sentence > pending.sentence, same = other.chapter === chapter;
+    unmark();
     openSheet([
       node('h2', 'На ' + (other.device || 'другом устройстве') + (ahead ? ' вы ушли дальше' : ' другое место чтения')),
       node('p', other.chapter === pending.chapter ? 'Там другая страница этой же главы.' : 'Там глава ' + other.chapter + ', здесь глава ' + pending.chapter + '.'),
@@ -249,7 +380,7 @@ var Reader = (function () {
       var state = null;
       try { state = JSON.parse(x.responseText).state; } catch (e) { /* нет связи, следующая проверка через 10 секунд */ }
       if (status === 200 && (state === 'готов' || state === 'ошибка') && !pending && !sending) {
-        history.replaceState(null, '', location.pathname + '#s' + first(page));
+        history.replaceState(null, '', location.pathname + '#at-' + first(page));
         location.reload();
       } else setTimeout(checkTranslation, 10000);
     });
@@ -267,47 +398,66 @@ var Reader = (function () {
 
   function unmark() {
     each(text.querySelectorAll('.sel'), function (el) { el.classList.remove('sel'); });
+    $('marks').innerHTML = '';
     selected = 0;
     closeSheet();
+    refresh();
   }
 
-  function select(n, quiet) {
-    var pair = pairOf(n), from = n, to = n, i, el;
+  /* Закрашивает строки отмеченных предложений одного абзаца. Полосы касаются друг друга, просветов нет. */
+  function paint(spans) {
+    if (!spans.length) return;
+    var p = spans[0].parentNode, box = p.getBoundingClientRect(), base = text.getBoundingClientRect(), lh = 2 * half(p), rows = [], first = true;
+    each(spans, function (el) {
+      el.classList.add('sel');
+      each(el.getClientRects(), function (r) {
+        var k = Math.floor(((r.top + r.bottom) / 2 - box.top) / lh), row = rows[k];
+        if (!r.width) return;
+        if (!row) rows[k] = [r.left, r.right];
+        else { row[0] = Math.min(row[0], r.left); row[1] = Math.max(row[1], r.right); }
+      });
+    });
+    each(rows, function (row, k) {
+      if (!row) return;
+      var bar = document.createElement('i'), top = Math.round(box.top - base.top + k * lh);
+      bar.style.top = top + 'px';
+      bar.style.height = Math.round(box.top - base.top + (k + 1) * lh) - top + 'px';
+      bar.style.left = Math.floor(row[0] - base.left) - 4 + 'px';
+      bar.style.width = Math.ceil(row[1] - row[0]) + 9 + 'px';
+      bar.className = (first ? 'first ' : '') + (k === rows.length - 1 ? 'last' : '');
+      first = false;
+      $('marks').appendChild(bar);
+    });
+  }
+
+  function onPage(el) {
+    var base = text.getBoundingClientRect().top, rects = el.getClientRects();
+    return rects.length > 0 && rects[0].bottom - base > pages[page][0] && rects[0].top - base >= pages[page][0] - 3 &&
+      rects[rects.length - 1].bottom - base <= pages[page][1] + 3;
+  }
+
+  function select(n) {
+    var pair = pairOf(n), from = n, to = n, groups = [], i, el, missing;
     unmark();
     selected = n;
     if (pair) {
       from = +pair.getAttribute('data-from');
       to = +pair.getAttribute('data-to');
-      if (!pair.classList.contains('missing')) pair.classList.add('sel');
     }
-    for (i = from; i <= to; i++) { el = $('s' + i); if (el) el.classList.add('sel'); }
-    if (pair && !quiet) pairSheet(pair);
-  }
-
-  function pairSheet(pair) {
-    var missing = pair.classList.contains('missing'), doubtful = pair.getAttribute('data-state') === 'сомнительная', parts = [], row, link;
-    if (View.values.tr === 'hide' && !missing) parts.push(node('p', pair.firstChild.nodeValue, 'ru'));
-    if (missing) parts.push(node('p', 'В переводе этого предложения нет.'));
-    else if (doubtful) parts.push(node('p', 'Перевод может не совпадать с этим предложением.'));
-    row = node('div', '', 'two');
-    if (doubtful) row.appendChild(button('Всё верно', 'main', function () { confirmPair(pair); }));
-    link = node('a', doubtful ? 'Исправить' : 'Исправить пару', 'button');
-    link.href = '/pairs/' + pair.getAttribute('data-pair');
-    row.appendChild(link);
-    parts.push(row);
-    openSheet(parts, $('s' + selected));
-  }
-
-  function confirmPair(pair) {
-    request('POST', '/pairs/' + pair.getAttribute('data-pair') + '/confirm', {}, function (status) {
-      if (status === 0) return goOffline();
-      if (status !== 204 && status !== 409) return note('Не получилось подтвердить пару');
-      var mark = pair.querySelector('.doubt');
-      pair.setAttribute('data-state', 'точная');
-      if (mark) mark.parentNode.removeChild(mark);
-      relayout();
-      note('Пара подтверждена');
-    });
+    for (i = from; i <= to; i++) {
+      el = $('s' + i);
+      if (!el) continue;
+      if (groups.length && groups[groups.length - 1][0].parentNode === el.parentNode) groups[groups.length - 1].push(el);
+      else groups.push([el]);
+    }
+    each(groups, paint);
+    if (pair) {
+      missing = pair.classList.contains('missing');
+      if (!missing) paint([pair]);
+      if (missing) openSheet([node('p', 'В переводе этого предложения нет.')], $('s' + n));
+      else if (!onPage(pair)) openSheet([node('p', pair.textContent, 'ru')], $('s' + n));
+    }
+    refresh();
   }
 
   /* ---------------------------------------------------------------- панели и сообщения */
@@ -359,7 +509,8 @@ var Reader = (function () {
   $('prev').onclick = function () { turn(-1); };
   $('next').onclick = function () { turn(1); };
   $('look').onclick = function () { lookPanel($('view').hasAttribute('hidden')); };
-  $('sheet-close').onclick = unmark;
+  $('sheet-close').onclick = $('pair-close').onclick = unmark;
+  $('return-close').onclick = function () { ask('closed'); refresh(); };
   $('view-done').onclick = function () { lookPanel(false); };
   each(document.querySelectorAll('[data-view]'), function (el) {
     el.value = View.values[el.getAttribute('data-view')];
@@ -373,15 +524,16 @@ var Reader = (function () {
   $('to-place').onclick = function () {
     if (place.chapter === chapter) turnTo(pageOf(place.sentence)); else go('/books/' + book);
   };
-  $('from-here').onclick = function () {
-    var old = place;
+  $('from-here').onclick = $('pair-here').onclick = function () {
+    var old = place, before = asked;
     setPlace(selected || first(page), chapter);
     following = true;
+    ask(null);
     unmark();
-    refresh();
     note('Теперь вы читаете отсюда', function () {
       setPlace(old.sentence, old.chapter);
       following = hasPlace(page);
+      ask(following ? null : before);
       refresh();
     });
   };
@@ -436,16 +588,21 @@ var Reader = (function () {
     var hash = location.hash, stored = null, n;
     try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* памяти нет, место хранит сервер */ }
     var next = /^#next-(\d+)-(\d+)$/.exec(hash);  /* место, с которого читатель ушёл в эту главу */
-    if (next || hash === '#last' || hash === '#first') history.replaceState(null, '', location.pathname);
+    if (next || hash === '#last' || hash === '#first' || hash === '#jump') history.replaceState(null, '', location.pathname);
+    try { asked = sessionStorage.getItem('ask:' + book); } catch (e) { /* вопрос живёт до конца главы */ }
     layout();
     if (stored && stored.sentence) {
       pending = stored;
       place = { sentence: stored.sentence, chapter: stored.chapter };
     }
     if (hash === '#last') turnTo(pages.length - 1);
-    else if ((n = /^#s(\d+)$/.exec(hash))) turnTo(pageOf(+n[1]));
-    else turnTo(place.chapter === chapter && !next && hash !== '#first' ? pageOf(place.sentence) : 0);
+    else if ((n = /^#at-(\d+)$/.exec(hash))) turnTo(pageOf(+n[1]));
+    else turnTo(place.chapter === chapter && !next && hash !== '#first' && hash !== '#jump' ? pageOf(place.sentence) : 0);
     api.ready = true;
+    if (hash === '#jump' && !following) {
+      if (place.sentence === 1) follow();  /* книга не начата, возвращаться некуда */
+      else { ask('open'); refresh(); }
+    }
     if (next) {
       /* Если место успели сдвинуть с другого устройства, прежняя версия вызовет вопрос, где продолжать. */
       if (place.sentence !== +next[1]) {
@@ -458,6 +615,8 @@ var Reader = (function () {
     });
   }
 
+  /* Страницу двигает только turnTo: поиск в браузере и переход к адресу не сдвигают её край. */
+  each([frame, clip], function (el) { el.addEventListener('scroll', function () { el.scrollTop = 0; }); });
   window.addEventListener('resize', relayout);
   window.addEventListener('online', function () { if (offline) check(); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });

@@ -14,7 +14,7 @@ I = {  # значки: контуры 24×24
  "play": "<path d='M7 4l13 8-13 8z' fill='currentColor' stroke='none'/>", "pause": "<path d='M8 5v14M16 5v14' stroke-width='3.5'/>",
  "prev": "<path d='M18 5l-9 7 9 7zM6 5v14'/>", "next": "<path d='M6 5l9 7-9 7zM18 5v14'/>",
  "loop": "<path d='M4 11V9a3 3 0 013-3h12l-3-3M20 13v2a3 3 0 01-3 3H5l3 3'/>", "mark": "<path d='M7 4h10v16l-5-4-5 4z'/>",
- "back": "<path d='M15 5l-7 7 7 7'/>", "type": "<path d='M4 19L9.5 5 15 19M6 14h7M16 19l2.5-7 2.5 7M17 17h3'/>",
+ "close": "<path d='M5 5l14 14M19 5L5 19'/>", "back": "<path d='M15 5l-7 7 7 7'/>", "type": "<path d='M4 19L9.5 5 15 19M6 14h7M16 19l2.5-7 2.5 7M17 17h3'/>",
  "list": "<path d='M4 6h16M4 12h16M4 18h10'/>", "off": "<path d='M4 4l16 16M5 12a10 10 0 014-2.4M19 12a10 10 0 00-6-2.8M9 16a4 4 0 016 0'/>",
 }
 def ic(n): return f"<svg class=i viewBox='0 0 24 24' aria-hidden=true>{I[n]}</svg>"
@@ -82,8 +82,6 @@ S.append(sec("book", "Книга и её материалы", "Читать мо
 S.append(sec("read", "Чтение с переводом", "Русский текст стоит под немецким абзацем. Нажатие на предложение отмечает его в обоих текстах.", [
  fig("S5 S30", "Книга открыта, пара точная", "открытие книги, нажатие на предложение", scr(RTOP, read(p(0, "sel", "sel"), p(2), p(3)), player())),
  fig("S42", "Аудиокниги нет", "открытие книги без звука", scr(RTOP, read(p(0), p(2), p(3)))),
- fig("S31", "Пара сомнительная", "неуверенное сопоставление", scr(RTOP, read(p(2, "sel", "sel", tail=" <span class=q aria-label='Перевод может не совпадать'>?</span>"), p(3)), sheet("<p>Перевод может не совпадать с этим предложением.</p>", "<div class=two>", btn("Всё верно", "pri"), btn("Исправить"), "</div>"))),
- fig("S34", "Пара подтверждена", "подтверждение читателем", scr(read(p(2, "sel", "sel"), note("Пара подтверждена"))), "ph cut"),
  fig("S33", "Исправление границ", "правка границ читателем", scr(top("Исправить пару"), read(p(2, "sel", ru=False), "<div class=pick><button aria-pressed=true>«Что со мной случилось?» подумал он.</button><button aria-pressed=false>Это был не сон.</button></div>", "<p class=hint>Отметьте русские предложения, которые относятся к немецкому.</p>"), "<div class=pad>", btn("Сохранить пару", "pri"), "</div>")),
  fig("S32", "Переводчик пропустил предложение", "в переводе нет предложения", scr(read(p(3, "sel", ru=False), "<p class='ru none'>В переводе этого предложения нет.</p>", btn("Показать разбор"))), "ph cut"),
 ]))
@@ -117,7 +115,8 @@ S.append(sec("sound", "Звук", "Светлым жёлто-зелёным от
  fig("S56", "Экран заблокирован", "блокировка экрана телефона", "<div class=lock><time>21:17</time><div class=lc><b>Die Verwandlung</b><small>Глава 1</small><div class=bar><i style='width:14%'></i></div><div class=ctl>" + ib("prev", "Предыдущее предложение") + ib("pause", "Пауза", "main") + ib("next", "Следующее предложение") + "</div></div></div>"),
 ]))
 S.append(sec("return", "Возврат к прочитанному", "Место чтения стоит на месте, пока читатель перечитывает.", [
- fig("S88", "Читатель вернулся назад", "возврат или прыжок по оглавлению", scr(RTOP, read(p(0), p(1)), f"<div class=pill>{btn('К месту чтения, глава 3', 'pri')}{btn('Читать отсюда')}</div>")),
+ fig("S155", "Вопрос о месте", "прыжок мимо места чтения", scr(RTOP, read(p(0), p(1)), f"<div class='pill ask'>{btn('К месту чтения', 'pri')}{btn('Читать отсюда')}{ib('close', 'Закрыть')}</div>")),
+ fig("S157", "Вопрос закрыт", "закрытие читателем", scr(RTOP, read(p(0), p(1)), "<div class='kf'><span>Глава 1, 0 %</span></div>")),
  fig("S97", "Место чтения перенесено", "перенос читателем", scr(read(p(0)), note("Теперь вы читаете отсюда", btn("Отменить", "ln"))), "ph cut"),
  fig("S82", "Место ждёт отправки", "чтение подряд без сети", scr(OFF.replace("Открытая глава доступна.", "Место чтения сохранено на телефоне."), read(p(3))), "ph cut"),
  fig("S85", "На сервере место новее", "отправка после чтения на другом устройстве", scr(sheet("<h3>На Kindle вы ушли дальше</h3><p>Там глава 3, здесь глава 2.</p>", btn("Перейти к главе 3", "pri"), btn("Остаться здесь"))), "ph cut"),
@@ -135,11 +134,11 @@ S.append(sec("words", "Словарик", "Слова из книг и фраз�
 ]))
 KT = "<div class=kt><span>Назад</span><b>Die Verwandlung</b><span>Меню</span></div>"
 K1 = KT + f"<div class=kr>{p(0)}{p(2)}{p(3)}</div><div class=kf><span>Глава 1</span><span>14 %</span></div>"
-S.append(sec("kindle", "Kindle", "Оттенки серого, рамки и подчёркивание вместо цвета. Кнопок звука нет. Край страницы листает, середина выбирает слово.", [
+S.append(sec("kindle", "Kindle", "Тот же вид, что на других экранах, но в оттенках серого. Кнопок звука нет. Край страницы листает, середина выбирает слово.", [
  fig("S43", "Чтение без звука", "открытие книги на Kindle", K1, "kd"),
- fig("S67 S48", "Перевод слова", "нажатие на слово", KT + f"<div class=kr><p class=de lang=de>{DE[0].replace('Ungeziefer', '<u>Ungeziefer</u>')}</p></div><div class=ks><b lang=de>das Ungeziefer</b><p>паразиты, вредные насекомые<br>здесь: насекомое</p><div class=two>{btn('Сохранить')}{btn('Закрыть')}</div></div>", "kd"),
+ fig("S67 S48", "Перевод слова", "нажатие на слово", KT + f"<div class=kr><p class=de lang=de>{DE[0].replace('Ungeziefer', '<mark>Ungeziefer</mark>')}</p></div><div class=ks><b lang=de>das Ungeziefer</b><p>паразиты, вредные насекомые<br>здесь: насекомое</p><div class=two>{btn('Сохранить')}{btn('Закрыть')}</div></div>", "kd"),
  fig("S102", "Разбор", "запрос разбора", KT + f"<div class=kr><p class='de sm' lang=de>{DE[1]}</p>{FULL}{FULL2}</div>", "kd"),
- fig("S135 S88", "Закладка открыта", "открытие закладки", KT + f"<div class=kr><div class=span>{p(2)}{p(3)}</div></div><div class=ks><div class=two>{btn('К месту чтения')}{btn('Освоено')}</div></div>", "kd"),
+ fig("S135", "Закладка открыта", "открытие закладки", KT + f"<div class=kr><div class=span>{p(2)}{p(3)}</div></div><div class=ks><div class=two>{btn('К месту чтения')}{btn('Освоено')}</div></div>", "kd"),
 ]))
 
 nav = [("look","Вид"),("access","Вход"),("book","Книга"),("read","Чтение"),("word","Слово"),("analysis","Разбор"),("sound","Звук"),("return","Возврат"),("words","Словарик"),("kindle","Kindle")]
@@ -168,7 +167,6 @@ figure{margin:0;width:276px}figcaption{padding-top:10px;line-height:1.35}figcapt
 .ph.cut{height:auto;min-height:150px;border-radius:22px}.ph.tall{height:auto}
 .scr{height:100%;display:flex;flex-direction:column;background:var(--rb);position:relative}
 .ph header,.pc header{display:flex;align-items:center;gap:4px;padding:8px 8px 6px;min-height:58px}.ph header b,.pc header b{flex:1;font-size:15px;line-height:1.2}.ph header span,.pc header span{display:flex}.ph header .big{font:600 22px Literata,serif;padding-left:8px}
-.ph.cut header{border-bottom:1px solid var(--line)}
 button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2f55d4;outline-offset:2px}
 .ib{width:44px;height:44px;border:0;background:none;border-radius:50%;display:grid;place-items:center;padding:0}.ib:hover{background:#0001}
 .i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -176,18 +174,18 @@ button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,a:focus-vi
 .b{min-height:44px;padding:8px 14px;border:1.5px solid #16181d;background:#fff;border-radius:10px;font-weight:500;font-size:15px;line-height:1.2;width:100%}
 .b.pri{background:#16181d;color:#fff}.b.bad{background:#b3261e;border-color:#b3261e;color:#fff}.b.sm{width:auto;font-size:14px;padding:6px 10px;flex:none}.b.ln{width:auto;border:0;background:none;color:inherit;text-decoration:underline;padding:0 0 0 10px}
 .read{padding:10px 16px;flex:1;overflow:hidden}.read p{margin:0}
-.de{font:17px/1.5 Literata,Georgia,serif;color:var(--rt)}.de.sm{font-size:15px}.ru{font:15px/1.5 Literata,Georgia,serif;color:var(--rr);margin:4px 0 16px!important}
+.de{font:17px/1.5 Literata,Georgia,serif;color:var(--rt)}.de.sm{font-size:15px}.ru{font:17px/1.5 Literata,Georgia,serif;color:var(--rr);margin:4px 0 16px!important}
 .sel{background:var(--sel);box-shadow:0 0 0 4px var(--sel);border-radius:2px}.now{background:var(--y);box-shadow:0 0 0 4px var(--y);border-radius:2px;color:#16181d}.held{box-shadow:0 0 0 4px var(--rb),0 0 0 6px var(--yl);border-radius:2px}
 .ru.none{font-family:"Golos Text",sans-serif;color:var(--mut)}.q{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#16181d;color:#fff;font:600 13px "Golos Text",sans-serif}
 .span{border-left:4px solid var(--yl);padding-left:12px;margin-bottom:8px}
-.pl{border-top:1px solid var(--line);padding:8px 12px 12px}.pl small{display:block;text-align:center;margin-bottom:6px}.ctl{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.sp{border:0;background:none;min-width:44px;height:44px}
+.pl{padding:8px 12px 12px}.pl small{display:block;text-align:center;margin-bottom:6px}.ctl{display:flex;justify-content:space-between;align-items:center;margin-top:6px}.sp{border:0;background:none;min-width:44px;height:44px}
 .bar{height:5px;background:var(--line);border-radius:3px;overflow:hidden;margin:4px 0}.bar i{display:block;height:100%;background:#16181d}
-.sheet{margin-top:auto;padding:16px;border-top:2px solid #16181d;background:#fff;display:grid;gap:10px;position:relative}.ph.cut .sheet,.ph.tall .sheet{border:0}.sheet p,.sheet h3,.pad p,.pad h3{margin:0}
+.sheet{margin-top:auto;padding:16px;background:#f1f3f8;display:grid;gap:10px;position:relative}.sheet p,.sheet h3,.pad p,.pad h3{margin:0}
 h3{font:600 19px/1.25 Literata,Georgia,serif}.sheet small,.mat small,.bk small,.en small{color:var(--mut);font-size:13px;line-height:1.35}
 .ex{font:15px/1.45 Literata,serif}mark{background:var(--y);color:inherit}.err{color:#a3211a}.wait{color:var(--mut)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pad{padding:12px 16px 16px;display:grid;gap:12px}
 .note{background:#16181d;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;line-height:1.35;margin:10px 12px 12px;display:flex;align-items:center;gap:8px;justify-content:space-between}.sheet .note,.read .note{margin:0}.read .note{margin-top:4px;margin-bottom:12px}.note.off{background:#eceef3;color:#16181d;justify-content:flex-start}
-.pill{padding:12px;display:grid;gap:8px;border-top:1px solid var(--line)}
+.pill{padding:12px;display:grid;gap:8px;background:#f1f3f8}.pill.ask{grid-template-columns:1fr 1fr 44px;align-items:center;padding:8px}
 .code{padding:64px 20px 20px;display:grid;gap:18px}.code h3{margin:0;font-size:24px}.code p{margin:0}.digits{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.digits i{font:500 24px "Golos Text",sans-serif;border:1.5px solid #a3211a;border-radius:8px;text-align:center;padding:9px 0}
 .bk{display:grid;grid-template-columns:58px 1fr;gap:12px;padding:10px 16px}.bk small,.bk b{display:block}.bk .st{margin-top:4px;color:#16181d}.cov{height:82px;border-radius:3px;display:grid;place-items:center;font:600 30px Literata,serif;color:#16181d;background:var(--y)}.cov.b{background:#33488f;color:#fff}.cov.g{background:#d5d9e4}
 .mat{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}.mat>div{flex:1}.mat b,.mat small{display:block}.mat.er small{color:#a3211a}.dim{color:var(--mut)}
@@ -199,10 +197,10 @@ dl{margin:0}dt{font-weight:600;font-size:14px;margin-top:10px}dd{margin:2px 0 6p
 .en{padding:10px 16px;border-top:1px solid var(--line);display:grid}.en b{font:600 17px Literata,serif}
 label{display:grid;gap:4px;font-size:14px;font-weight:500}input,textarea,select{font:16px "Golos Text",sans-serif;padding:10px;border:1.5px solid #8b909c;border-radius:8px;background:#fff;color:#16181d;width:100%;resize:none}
 .kd{border:12px solid #2b2c2f;border-bottom-width:30px;border-radius:14px;background:#eeeeec;height:480px;display:flex;flex-direction:column;--rt:#000;--rr:#444;color:#000;overflow:hidden;font-size:15px;line-height:1.4}
-.kt,.kf{display:flex;justify-content:space-between;padding:8px 12px;font-size:13px;border-bottom:1px solid #777}.kf{border:0;margin-top:auto}.kr{padding:12px;overflow:hidden}.kr p{margin:0}.kd .de{font-size:16px}.kd .de.sm{font-size:14px}.kd .ru{font-size:14px;margin-bottom:12px!important}.kd dd{font-size:14px;line-height:1.35;margin-bottom:4px}.kd dt{font-size:13px;margin-top:6px}
-.ks{margin-top:auto;border-top:2px solid #000;padding:12px}.ks p{margin:4px 0 10px}.ks b{font:600 18px Literata,serif}.kd .b{background:#eeeeec;border-color:#000;border-radius:4px}.kd .span{border-color:#000}.kd u{text-decoration-thickness:3px;text-underline-offset:4px}
-.pc{border:1.5px solid #16181d;border-radius:12px;background:var(--rb);overflow:hidden;width:100%}.pc header{border-bottom:1px solid var(--line);padding:4px 12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px 26px;padding:20px 24px 8px}.cols p{margin:0!important}
-.stage .de{font-size:var(--fs,17px);line-height:var(--lh,1.5);font-family:var(--ff,Literata),Georgia,serif}.stage .ru{font-size:calc(var(--fs,17px) - 2px);line-height:var(--lh,1.5);font-family:var(--ff,Literata),Georgia,serif}.stage .read,.stage .cols{padding-inline:var(--pd,16px)}.stage .hide .ru{display:none}
+.kt,.kf{display:flex;justify-content:space-between;padding:8px 12px;font-size:13px;}.kf{margin-top:auto}.kr{padding:12px;overflow:hidden}.kr p{margin:0}.kd .de{font-size:16px}.kd .de.sm{font-size:14px}.kd .ru{font-size:16px;margin-bottom:12px!important}.kd dd{font-size:14px;line-height:1.35;margin-bottom:4px}.kd dt{font-size:13px;margin-top:6px}
+.ks{margin-top:auto;background:#dededc;padding:12px}.ks p{margin:4px 0 10px}.ks b{font:600 18px Literata,serif}.kd .b{background:#eeeeec;border-color:#000;border-radius:4px}.kd .span{border-color:#000}.kd mark{background:#d4d4d2}.kd .sel{background:#d4d4d2;box-shadow:none}
+.pc{border:1.5px solid #16181d;border-radius:12px;background:var(--rb);overflow:hidden;width:100%}.pc header{padding:4px 12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px 26px;padding:20px 24px 8px}.cols p{margin:0!important}
+.stage .de{font-size:var(--fs,17px);line-height:var(--lh,1.5);font-family:var(--ff,Literata),Georgia,serif}.stage .ru{font-size:var(--fs,17px);line-height:var(--lh,1.5);font-family:var(--ff,Literata),Georgia,serif}.stage .read,.stage .cols{padding-inline:var(--pd,16px)}.stage .hide .ru{display:none}
 .stage .ph header,.stage .ph .pl,.stage .pc header,.stage .pc .pl{color:var(--rt)}.stage .main{background:var(--rt);color:var(--rb)}.stage .bar i{background:var(--rt)}.stage .now{color:#16181d}
 .panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin-top:24px}.panel label{font-size:15px}.hero small{font-size:14px}
 .stage [data-s]{cursor:pointer}

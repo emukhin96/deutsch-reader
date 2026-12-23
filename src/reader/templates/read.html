@@ -13,15 +13,14 @@
 {% endif %}
 <main id="frame" data-book="{{ view.book.id }}" data-chapter="{{ view.n }}" data-chapters="{{ view.total }}" data-last="{{ last }}"
  data-place="{{ place.sentence }}" data-place-chapter="{{ place.chapter }}" data-version="{{ place.version }}">
-<div id="clip"><div id="text">
+<div id="clip"><div id="text"><div id="marks" aria-hidden="true"></div>
 {% if view.title %}<h2 lang="de">{{ view.title }}</h2>{% endif %}
 {% for par in view.paragraphs %}
 <div class="par"><p class="de" lang="de">
 {%- for s in par.sentences %}<span id="s{{ s.n }}" data-s="{{ s.n }}">{{ s.text }}</span> {% endfor -%}
 </p>
 {% if par.pairs %}<p class="ru">
-{%- for q in par.pairs %}<span data-pair="{{ q.id }}" data-from="{{ q.de_from }}" data-to="{{ q.de_to }}" data-state="{{ q.state }}"{% if not q.text %} class="missing"{% endif %}>{{ q.text or '' }}
-{%- if q.state == 'сомнительная' and q.text %}&nbsp;<i class="doubt" aria-label="Перевод может не совпадать">?</i>{% endif %}</span> {% endfor -%}
+{%- for q in par.pairs %}<span data-pair="{{ q.id }}" data-from="{{ q.de_from }}" data-to="{{ q.de_to }}"{% if not q.text %} class="missing"{% endif %}>{{ q.text or '' }}</span> {% endfor -%}
 </p>{% endif %}</div>
 {% endfor %}
 </div></div></main>
@@ -39,7 +38,8 @@
 {% endfor %}
 </section>
 <footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
-<div id="return" class="pill" hidden><button class="button main" id="to-place"></button><button class="button" id="from-here">Читать отсюда</button></div>
+<div id="return" class="pill" hidden><button class="button main" id="to-place">К месту чтения</button><button class="button" id="from-here">Читать отсюда</button><button class="round close" id="return-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="pair" class="pill" hidden><button class="button" id="pair-here">Читать отсюда</button><a class="button" id="pair-fix">Исправить пару</a><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
 <button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>
 <script src="{{ static('reader.js') }}"></script>
 {% endblock %}

@@ -3,8 +3,11 @@
 {% block title %}Оглавление{% endblock %}
 {% block body %}
 <main class="page">{{ p.top('Оглавление', back) }}
+{% if place.sentence > 1 %}
+<a class="row link" href="/books/{{ book.id }}"><div><b>К месту чтения</b><small>Глава {{ place.chapter }}</small></div></a>
+{% endif %}
 {% for c in chapters %}
-<a class="row link" href="/books/{{ book.id }}/chapters/{{ c.n }}"{% if c.n == place.chapter %} aria-current="true"{% endif %}><div><b lang="de">{{ c.title or 'Глава %d' % c.n }}</b>
+<a class="row link" href="/books/{{ book.id }}/chapters/{{ c.n }}#jump"{% if c.n == place.chapter %} aria-current="true"{% endif %}><div><b lang="de">{{ c.title or 'Глава %d' % c.n }}</b>
 {% if c.n == place.chapter %}<small>Место чтения</small>{% endif %}</div></a>
 {% endfor %}
 </main>

@@ -1,10 +1,12 @@
-"""Команды читалки на Mac mini: reader serve | code | autostart [off] | status."""
+"""Команды читалки на Mac mini: reader serve | code | autostart [off] | status | pairs [файл]."""
 import argparse
 import importlib.util
+import json
 import logging
 import os
 import plistlib
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -120,6 +122,30 @@ def status(_args) -> None:
         print("Читалка не работает. Запустите «reader serve» или «reader autostart».")
 
 
+def pairs(args) -> None:
+    """Проверка пар: без файла показывает сомнительные пары, с файлом применяет решения."""
+    from reader import align, library
+
+    con = db.connect()
+    if not args.file:
+        print(json.dumps(align.doubtful(con), ensure_ascii=False, indent=1))
+        return
+    decisions = json.loads(args.file.read_text(encoding="utf-8"))
+    trial = sqlite3.connect(":memory:")  # сначала все решения проходят на копии: ошибка не оставит половину правок
+    trial.row_factory = sqlite3.Row
+    con.backup(trial)
+    try:
+        align.apply_decisions(trial, decisions)
+    except (library.Impossible, library.NotFound, KeyError) as e:
+        sys.exit(f"Решения не применены: {e!r}")
+    copy = db.data_dir() / f"reader-{time.strftime('%Y%m%d-%H%M%S')}.db"
+    with sqlite3.connect(copy) as saved:
+        con.backup(saved)
+    align.apply_decisions(con, decisions)
+    con.close()
+    print(f"Применено решений: {len(decisions)}. Копия базы до правок: {copy}")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="reader", description="Читалка немецких книг")
     commands = parser.add_subparsers(dest="command", required=True, metavar="команда")
@@ -129,6 +155,9 @@ def main(argv: list[str] | None = None) -> None:
     auto.add_argument("off", nargs="?", choices=["off"], help="выключить автозапуск")
     auto.set_defaults(run=autostart)
     commands.add_parser("status", help="показать, работает ли читалка, и её адреса").set_defaults(run=status)
+    check = commands.add_parser("pairs", help="показать сомнительные пары или применить решения проверки")
+    check.add_argument("file", nargs="?", type=Path, help="файл JSON с решениями")
+    check.set_defaults(run=pairs)
     args = parser.parse_args(argv)
     args.run(args)
 

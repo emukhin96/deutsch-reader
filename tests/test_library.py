@@ -157,3 +157,14 @@ def test_second_tap_on_upload_reports_duplicate(con, tmp_path, monkeypatch):
         library.add_book(con, p, "a.epub")
     assert error.value.book_id == first
     assert con.execute("select count(*) from book").fetchone()[0] == 1
+
+
+def test_pair_across_chapters_is_shown_in_both(con, de, ru, worker):
+    book_id = library.add_book(con, de, "a.epub")
+    library.add_translation(con, book_id, ru, "b.epub")
+    run(worker)
+    con.execute("delete from pair where de_from = 4")
+    con.execute("update pair set de_to = 4, ru_to = 4 where de_from = 3")
+    con.commit()
+    first, second = library.chapter_view(con, book_id, 1), library.chapter_view(con, book_id, 2)
+    assert first.paragraphs[-1].pairs[-1]["id"] == second.paragraphs[0].pairs[0]["id"]

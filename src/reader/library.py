@@ -192,7 +192,7 @@ def chapter_view(con: sqlite3.Connection, book_id: int, chapter_n: int) -> Chapt
     for pair in con.execute("""
             select p.*, (select group_concat(text, ' ') from (select text from ru_sentence r where r.book_id = p.book_id
                          and r.n between p.ru_from and p.ru_to order by r.n)) text
-            from pair p where p.book_id = ? and p.de_from between ? and ? order by p.de_from""",
+            from pair p where p.book_id = ? and p.de_to >= ? and p.de_from <= ? order by p.de_from""",
             (book_id, min(home), max(home))):
-        home[pair["de_from"]].pairs.append(pair)
+        home[max(pair["de_from"], min(home))].pairs.append(pair)
     return ChapterView(book, chapter_n, total, chapter["title"], list(found.values()))

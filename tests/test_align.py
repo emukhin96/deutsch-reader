@@ -94,6 +94,19 @@ def test_choices_are_own_and_neighbour_sentences(con, pairs):
     assert [r["n"] for r in align.choices(con, pairs.ids[2])] == [3, 4]
 
 
+def test_s37_neighbours_become_one_pair(con, pairs):
+    align.merge(con, pairs.ids[1], pairs.ids[2])
+    rows = [tuple(r) for r in con.execute("select de_from, de_to, ru_from, ru_to, state from pair order by de_from")]
+    assert rows == [(1, 1, 1, 2, "точная"), (2, 3, 3, 3, "исправленная"), (4, 4, 4, 4, "точная")]
+
+
+def test_s37_only_neighbours_can_be_joined(con, pairs):
+    before = pairs()
+    with pytest.raises(library.Impossible):
+        align.merge(con, pairs.ids[2], pairs.ids[1])
+    assert pairs() == before
+
+
 def test_s34_confirm(con, pairs):
     align.confirm(con, pairs.ids[1])
     assert pairs()[1] == (3, 3, "точная")

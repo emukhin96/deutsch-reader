@@ -3,6 +3,7 @@ import re
 import pytest
 
 from reader import places
+from tests.browser.conftest import SPLIT_PAIRS
 
 ALL = pytest.mark.parametrize("kind", ["phone", "kindle", "computer"])
 
@@ -30,11 +31,11 @@ def test_pages_show_every_line_once(open_reader, kind):
     r = open_reader(kind).open()
     report = r.page.evaluate("""() => {
       const lines = p => { const f = document.getElementById('clip').getBoundingClientRect(), out = [];
-        document.querySelectorAll('.par span, #text h2').forEach((e, i) => { [...e.getClientRects()].forEach((q, j) => {
+        document.querySelectorAll('.par span, #text h2').forEach((e, i) => { [...e.getClientRects()].filter(q => q.width).forEach((q, j) => {
           const c = (q.top + q.bottom) / 2; if (c > f.top && c < f.bottom) out.push([i + ':' + j, q.top + q.height * .18 >= f.top - 1 && q.bottom - q.height * .18 <= f.bottom + 1]) }) });
         return out };
       const seen = {}, cut = []; let total = 0;
-      document.querySelectorAll('.par span, #text h2').forEach(e => total += e.getClientRects().length);
+      document.querySelectorAll('.par span, #text h2').forEach(e => total += [...e.getClientRects()].filter(q => q.width).length);
       for (let i = 0; i < Reader.pages(); i++) { Reader.turnTo(i); lines(i).forEach(([k, whole]) => { seen[k] = (seen[k] || 0) + 1; if (!whole) cut.push(k) }) }
       return { total, seen: Object.keys(seen).length, twice: Object.values(seen).filter(n => n > 1).length, cut: cut.length, pages: Reader.pages() }
     }""")
@@ -50,18 +51,14 @@ def test_s30_tap_marks_both_texts(open_reader, kind):
     assert marked == ["»Was ist mit mir geschehen?« dachte er.", "«Что со мной случилось?» — подумал он."]
     r.page.locator('[data-from="4"]').click()
     assert r.page.locator(".sel").first.get_attribute("data-s") == "4"
-    assert not r.visible(".doubt >> nth=1")
 
 
-def test_s31_s34_confirm(open_reader, con):
+def test_s31_doubtful_pair_looks_like_others(open_reader):
     r = open_reader().open()
-    assert r.page.locator(".doubt").count() == 1
+    assert "?" not in r.page.locator('[data-from="2"]').inner_text()
     r.tap(2)
-    assert "Перевод может не совпадать с этим предложением." in r.page.locator("#sheet").inner_text()
-    r.page.get_by_role("button", name="Всё верно").click()
-    r.page.get_by_text("Пара подтверждена").wait_for()
-    assert r.page.locator(".doubt").count() == 0
-    assert con.execute("select state from pair where de_from = 2").fetchone()[0] == "точная"
+    assert not r.visible("#sheet") and r.visible("#pair")
+    assert r.page.get_by_text("может не совпадать").count() == 0
 
 
 def test_s32_missing(open_reader):
@@ -73,13 +70,13 @@ def test_s32_missing(open_reader):
 def test_s33_boundary(open_reader, con):
     r = open_reader().open()
     r.tap(3)
-    r.page.get_by_role("link", name="Исправить").click()
+    r.page.get_by_role("link", name="Исправить пару").click()
     r.page.wait_for_url(re.compile("/pairs/"))
     choices = r.page.locator(".pick")
     assert choices.count() == 3
     choices.nth(1).click()
     r.page.get_by_role("button", name="Сохранить пару").click()
-    r.page.wait_for_url(re.compile(r"/chapters/1#s3$"))
+    r.page.wait_for_url(re.compile(r"/chapters/1#at-3$"))
     r.page.wait_for_function("() => window.Reader && Reader.ready")
     row = con.execute("select ru_from, ru_to, state from pair where de_from = 3").fetchone()
     assert row["state"] == "исправленная" and row["ru_from"] == row["ru_to"]
@@ -121,54 +118,138 @@ def test_last_page_stays(open_reader, con, book):
 
 
 @ALL
-def test_s88_back_keeps_place_and_offers_return(open_reader, saved, kind):
+def test_s88_s159_paging_back_asks_nothing(open_reader, saved, kind):
     r = open_reader(kind).open()
-    r.next(2)
+    r.next(3)
     n = saved(r.first())
     r.prev()
-    assert r.visible("#return") and r.page.locator("#to-place").inner_text() == "К месту чтения, глава 1"
+    assert not r.visible("#return")
     r.prev()
-    assert saved() == n
-    r.page.click("#to-place")
-    assert r.first() == n and not r.visible("#return")
-
-
-def test_s88_paging_forward_to_place_follows_again(open_reader, saved):
-    r = open_reader().open()
-    r.next(2)
-    n = saved(r.first())
-    r.prev()
-    r.next()
     assert not r.visible("#return") and saved() == n
+    r.next(2)
+    assert saved() == n
     r.next()
     assert saved(r.first()) > n
 
 
-def test_s88_contents_jump_keeps_place(open_reader, saved):
-    r = open_reader().open()
-    r.page.click("[aria-label=Оглавление]")
-    r.page.get_by_role("link", name="III").click()
+def test_s88_paging_back_to_other_chapter_asks_nothing(open_reader, con, book, saved):
+    r = open_reader()
+    put_place(con, book, 21)
+    r.open()
+    r.prev()
+    assert r.page.url.endswith("/chapters/1") and not r.visible("#return")
+    r.page.reload()
     r.page.wait_for_function("() => window.Reader && Reader.ready")
+    assert not r.visible("#return")
+    r.next()
+    assert saved() == 21
+
+
+def jump(r, title):
+    r.page.click("[aria-label=Оглавление]")
+    r.page.get_by_role("link", name=title, exact=True).click()
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
+
+
+def test_s80_s150_s151_new_book_starts_from_chosen_chapter(open_reader, saved):
+    r = open_reader().open()
+    assert r.page.locator("#prev").is_disabled()
+    jump(r, "III")
+    assert not r.visible("#return") and saved(41) == 41
+    r.next()
+    assert saved(r.first()) > 41
+
+
+@ALL
+def test_s152_s155_s160_jump_asks(open_reader, con, book, saved, kind):
+    r = open_reader(kind)
+    put_place(con, book, 4)
+    r.open()
+    jump(r, "III")
     assert r.visible("#return")
     r.next()
-    assert saved() == 1
+    assert r.visible("#return") and saved() == 4
     r.page.click("#to-place")
     r.page.wait_for_url(re.compile("/chapters/1"))
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
+    assert not r.visible("#return")
 
 
-def test_s97_read_from_here_and_undo(open_reader, saved):
-    r = open_reader().open("/books/1/chapters/2")
+def test_jump_opens_beginning_of_chapter_with_place(open_reader, con, book, saved):
+    r = open_reader()
+    put_place(con, book, 40)
+    r.open()
+    jump(r, "II Место чтения")
+    assert r.first() == 21 and r.visible("#return") and saved() == 40
+    r.page.click("#to-place")
+    assert r.page.evaluate("Reader.pageOf(40) === Reader.page()") and not r.visible("#return")
+
+
+def test_s156_s157_s158_s161_closed_question_waits_for_next_jump(open_reader, con, book, saved):
+    r = open_reader()
+    put_place(con, book, 4)
+    r.open()
+    jump(r, "II")
+    r.page.click("#return [aria-label=Закрыть]")
+    assert not r.visible("#return") and saved() == 4
+    while r.page.url.endswith("/chapters/2"):
+        r.next()
+    assert not r.visible("#return") and saved() == 4
+    jump(r, "II")
+    assert r.visible("#return")
+
+
+def test_s162_question_ends_at_place(open_reader, con, book, saved):
+    r = open_reader()
+    put_place(con, book, 21)
+    r.open()
+    jump(r, "I")
+    while r.page.url.endswith("/chapters/1"):
+        assert r.visible("#return")
+        r.next()
+    assert not r.visible("#return")
+    r.prev()
+    assert not r.visible("#return") and saved() == 21
+
+
+def test_contents_lead_to_place(open_reader, con, book):
+    r = open_reader()
+    put_place(con, book, 33)
+    r.open("/books/1/chapters/1")
+    r.page.click("[aria-label=Оглавление]")
+    r.page.get_by_role("link", name="К месту чтения").click()
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
+    assert r.page.evaluate("Reader.pageOf(33) === Reader.page()") and r.page.url.endswith("/chapters/2")
+
+
+def test_s153_waiting_place_is_sent_before_jump(open_reader, con, book, saved):
+    r = open_reader()
+    put_place(con, book, 4)
+    r.open()
+    r.page.context.set_offline(True)
+    r.next(2)
+    n = r.first()
+    r.page.get_by_text("Место чтения сохранено").wait_for()
+    r.page.context.set_offline(False)
+    jump(r, "III")
+    assert saved(n) == n and r.visible("#return")
+
+
+def test_s97_s163_read_from_here_and_undo(open_reader, con, book, saved):
+    r = open_reader()
+    put_place(con, book, 4)
+    r.open("/books/1/chapters/2#jump")
     r.page.click("#from-here")
     r.page.get_by_text("Теперь вы читаете отсюда").wait_for()
     assert saved(21) == 21 and not r.visible("#return")
     r.page.click("#undo")
-    assert saved(1) == 1 and r.visible("#return")
+    assert saved(4) == 4 and r.visible("#return")
 
 
 def test_s97_reads_from_marked_sentence(open_reader, saved):
     r = open_reader().open("/books/1/chapters/2")
     r.tap(22)
-    r.page.click("#from-here")
+    r.page.click("#pair-here")
     assert saved(22) == 22
 
 
@@ -205,10 +286,10 @@ def test_s89_back_while_waiting(open_reader, saved):
     n = r.first()
     r.page.get_by_text("Место чтения сохранено").wait_for()
     r.prev()
-    assert r.visible("#return")
+    assert not r.visible("#return")
     r.page.context.set_offline(False)
     assert saved(n) == n
-    r.page.click("#to-place")
+    r.next()
     assert r.first() == n
 
 
@@ -223,7 +304,7 @@ def test_s93_still_offline(open_reader, saved):
     assert saved() == 1
 
 
-def test_s92_opened_chapter_survives_links_offline(open_reader):
+def test_s92_s154_opened_chapter_survives_links_offline(open_reader):
     r = open_reader().open()
     r.page.context.set_offline(True)
     r.page.click("[aria-label=Оглавление]")
@@ -231,8 +312,10 @@ def test_s92_opened_chapter_survives_links_offline(open_reader):
     assert r.page.locator("#s1").count() == 1
 
 
-def test_s98_moved_offline_is_sent_later(open_reader, saved):
-    r = open_reader().open("/books/1/chapters/2")
+def test_s98_moved_offline_is_sent_later(open_reader, con, book, saved):
+    r = open_reader()
+    put_place(con, book, 4)
+    r.open("/books/1/chapters/2#jump")
     r.page.context.set_offline(True)
     r.page.click("#from-here")
     r.page.get_by_text("Место чтения сохранено").wait_for()
@@ -384,7 +467,7 @@ def test_rereading_into_chapter_with_place_starts_at_its_beginning(open_reader, 
     while r.page.url.endswith("/chapters/1"):
         r.next()
     assert r.first() == 21 and r.page.evaluate("Reader.page()") == 0
-    assert saved() == 37 and r.visible("#return")
+    assert saved() == 37 and not r.visible("#return")
 
 
 def test_deleted_book_can_be_left(open_reader, con, book):
@@ -445,7 +528,7 @@ def test_cross_closes_every_page(open_reader, kind, path, leads):
 @ALL
 def test_cross_closes_panels(open_reader, kind):
     r = open_reader(kind).open()
-    r.tap(1)
+    r.tap(3)
     r.page.click("#sheet [aria-label=Закрыть]")
     assert not r.visible("#sheet") and r.page.locator(".sel").count() == 0
     r.page.click("#look")
@@ -502,3 +585,140 @@ def test_s85_question_survives_rotation(open_reader, con, book):
     kindle.page.set_viewport_size({"width": 820, "height": 620})
     kindle.page.wait_for_timeout(200)
     assert kindle.page.get_by_text("На iPhone вы ушли дальше").is_visible()
+
+
+# ---------------------------------------------------------------- страница и пара
+
+VIEWS = [("literata", "17", "1.5", "16"), ("golos", "20", "1.75", "28"), ("ptserif", "24", "1.35", "10"), ("literata", "29", "1.5", "16")]
+
+
+@ALL
+@pytest.mark.parametrize("view", VIEWS, ids=lambda v: v[1])
+def test_s164_s166_pair_is_whole_on_one_page(open_reader, long_book, kind, view):
+    r = open_reader(kind)
+    for chapter in (1, 2):
+        r.open(f"/books/{long_book}/chapters/{chapter}")
+        assert r.page.evaluate("Reader.pages()") > 1
+        assert r.page.evaluate(SPLIT_PAIRS) == []
+        r.page.evaluate("v => ['ff', 'fs', 'lh', 'pd'].forEach((k, i) => { const e = document.getElementById('v-' + k); e.value = v[i]; e.onchange() })", list(view))
+        r.page.wait_for_timeout(100)
+        assert r.page.evaluate(SPLIT_PAIRS) == []
+
+
+@ALL
+def test_s166_rotation_keeps_pairs_and_text(open_reader, long_book, kind):
+    r = open_reader(kind).open(f"/books/{long_book}/chapters/1")
+    words = "[...document.querySelectorAll('#text .de')].map(e => e.textContent.trim()).join(' ').replace(/\\s+/g, ' ')"
+    before, pages = r.page.evaluate(words), r.page.evaluate("Reader.pages()")
+    size = r.page.viewport_size
+    r.page.set_viewport_size({"width": size["height"], "height": max(size["width"], 480)})
+    r.page.wait_for_timeout(200)
+    assert r.page.evaluate(SPLIT_PAIRS) == [] and r.page.evaluate(words) == before
+    r.page.set_viewport_size(size)
+    r.page.wait_for_timeout(200)
+    assert r.page.evaluate("Reader.pages()") == pages and r.page.evaluate(words) == before
+
+
+@ALL
+def test_pages_are_filled(open_reader, long_book, kind):
+    """Страница кончается рано, только если следующая пара на неё не помещается."""
+    r = open_reader(kind).open(f"/books/{long_book}/chapters/1")
+    used = r.page.evaluate("""() => { const out = []; for (let i = 0; i < Reader.pages() - 1; i++) { Reader.turnTo(i);
+      out.push(document.getElementById('clip').offsetHeight / document.getElementById('frame').clientHeight) } return out }""")
+    assert sum(used) / len(used) > 0.75, used
+
+
+@ALL
+def test_s165_pair_taller_than_page(open_reader, long_book, con, kind):
+    from tests.browser.conftest import LONG
+    con.execute("update sentence set text = ? where book_id = ? and n = 8", (LONG, long_book))
+    con.commit()
+    r = open_reader(kind).open(f"/books/{long_book}/chapters/1")
+    assert r.page.evaluate(SPLIT_PAIRS) == []
+    r.tap(8)
+    ru = r.page.locator('[data-from="8"]').evaluate("e => e.getClientRects()[0].top")
+    clip = r.page.locator("#clip").bounding_box()
+    seen = clip["y"] <= ru < clip["y"] + clip["height"]
+    assert seen or "Фраза 8 стоит" in r.page.locator("#sheet").inner_text()
+
+
+def test_hidden_translation_pages_keep_sentences_whole(open_reader, long_book):
+    r = open_reader().open(f"/books/{long_book}/chapters/1")
+    r.page.click("#look")
+    r.page.select_option("#v-tr", "hide")
+    r.page.click("#view-done")
+    assert r.page.evaluate(SPLIT_PAIRS) == []
+
+
+# ---------------------------------------------------------------- правила вида, docs/look.md
+
+@ALL
+@pytest.mark.parametrize("lh", ["1.35", "1.5", "1.75"])
+def test_marks_are_solid_background(open_reader, kind, lh):
+    r = open_reader(kind).open()
+    r.page.evaluate("v => { const e = document.getElementById('v-lh'); e.value = v; e.onchange() }", lh)
+    r.page.wait_for_timeout(100)
+    r.tap(4)
+    report = r.page.evaluate("""() => {
+      const marks = [...document.querySelectorAll('#marks i')].map(e => e.getBoundingClientRect());
+      const lines = [...document.querySelectorAll('.sel')].map(e => { const lh = parseFloat(getComputedStyle(e.parentNode).lineHeight);
+        return [...e.getClientRects()].map(q => [q.left, q.right, (q.top + q.bottom) / 2 - lh / 2, (q.top + q.bottom) / 2 + lh / 2]) });
+      const open = lines.flat().filter(l => !marks.some(m => m.left <= l[0] + 1 && m.right >= l[1] - 1 && m.top <= l[2] + 2 && m.bottom >= l[3] - 2)).length;
+      let gaps = 0; lines.forEach(ls => { const own = marks.filter(m => ls.some(l => Math.abs((l[2] + l[3]) / 2 - (m.top + m.bottom) / 2) < 3 && m.left <= l[0] + 1 && m.right >= l[1] - 1)).sort((a, b) => a.top - b.top);
+        for (let i = 1; i < own.length; i++) if (own[i].top !== own[i - 1].bottom) gaps++ });
+      const s = getComputedStyle(document.querySelector('.sel')), m = getComputedStyle(document.querySelector('#marks i'));
+      return { lines: lines.map(l => l.length), open, gaps, line: s.textDecorationLine, border: m.borderTopWidth, fill: m.backgroundColor } }""")
+    assert len(report["lines"]) == 2 and max(report["lines"]) > 1
+    assert (report["open"], report["gaps"], report["line"], report["border"]) == (0, 0, "none", "0px"), report
+    assert report["fill"] not in ("rgba(0, 0, 0, 0)", "rgb(255, 255, 255)")
+
+
+@ALL
+@pytest.mark.parametrize("size", ["15", "17", "29"])
+def test_both_texts_have_one_size(open_reader, kind, size):
+    r = open_reader(kind).open()
+    r.page.evaluate("v => { const e = document.getElementById('v-fs'); e.value = v; e.onchange() }", size)
+    look = "e => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.fontFamily] }"
+    assert r.page.locator(".par .de").first.evaluate(look) == r.page.locator(".par .ru").first.evaluate(look)
+
+
+@ALL
+def test_no_lines_and_frames(open_reader, con, book, kind):
+    r = open_reader(kind)
+    put_place(con, book, 4)
+    r.open("/books/1/chapters/2#jump")
+    borders = """e => { const s = getComputedStyle(e); return ['Top', 'Right', 'Bottom', 'Left'].map(k => parseFloat(s['border' + k + 'Width'])).reduce((a, b) => a + b) + (s.boxShadow === 'none' ? 0 : 1) }"""
+    r.page.click("#look")
+    for selector in (".close", ".sheet", ".turn", ".top", ".pill"):
+        for i in range(r.page.locator(selector).count()):
+            assert r.page.locator(selector).nth(i).evaluate(borders) == 0, selector
+    for i in range(r.page.locator(".close").count()):
+        cross = r.page.locator(".close").nth(i)
+        if cross.is_visible():
+            assert min(cross.bounding_box()["width"], cross.bounding_box()["height"]) >= 44
+
+
+@ALL
+def test_pair_actions_do_not_cover_text(open_reader, kind):
+    r = open_reader(kind).open()
+    r.tap(1)
+    bar, clip = r.page.locator("#pair").bounding_box(), r.page.locator("#frame").bounding_box()
+    assert bar["y"] >= clip["y"] + clip["height"] and not r.visible("#sheet")
+    r.page.click("#pair [aria-label=Закрыть]")
+    assert not r.visible("#pair") and r.page.locator(".sel").count() == 0
+
+
+@ALL
+def test_returning_to_sentence_does_not_shift_page(open_reader, long_book, kind):
+    """Браузер сам прокручивает страницу к адресу предложения и сдвигает её край."""
+    r = open_reader(kind).open(f"/books/{long_book}/chapters/1")
+    r.next(2)
+    r.page.click("[aria-label=Оглавление]")
+    r.page.wait_for_url(re.compile("/contents"))
+    r.page.click("[aria-label=Закрыть]")
+    r.page.wait_for_url(re.compile("/chapters/1"))
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
+    r.page.wait_for_timeout(200)
+    assert r.page.evaluate("Reader.page()") == 2
+    assert r.page.evaluate("document.getElementById('clip').scrollTop + document.getElementById('frame').scrollTop") == 0
+    assert r.page.evaluate(SPLIT_PAIRS) == []

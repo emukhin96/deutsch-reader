@@ -167,6 +167,45 @@ def confirm(con: sqlite3.Connection, pair_id: int) -> None:
             raise Impossible("Подтвердить можно только сомнительную пару.")
 
 
+def merge(con: sqlite3.Connection, first_id: int, last_id: int) -> None:
+    """Соединяет соседние пары от первой до последней: границы между ними переводчик не сохранил."""
+    first, last = get_pair(con, first_id), get_pair(con, last_id)
+    if first["book_id"] != last["book_id"] or first["de_from"] >= last["de_from"]:
+        raise Impossible("Соединить можно только соседние пары одной книги.")
+    inside = (first["book_id"], first["de_from"], last["de_from"])
+    with con:
+        ru = con.execute("select min(ru_from), max(ru_to) from pair where book_id = ? and de_from between ? and ?", inside).fetchone()
+        con.execute("delete from pair where book_id = ? and de_from between ? and ? and id != ?", (*inside, first_id))
+        con.execute("update pair set de_to = ?, ru_from = ?, ru_to = ?, state = 'исправленная' where id = ?", (last["de_to"], *ru, first_id))
+
+
+def doubtful(con: sqlite3.Connection) -> list[dict]:
+    """Пары, которые ждут проверки, вместе с соседними."""
+    german = "(select group_concat(text, ' ') from (select text from sentence s where s.book_id = p.book_id and s.n between p.de_from and p.de_to order by s.n)) de"
+    russian = "(select group_concat(text, ' ') from (select text from ru_sentence r where r.book_id = p.book_id and r.n between p.ru_from and p.ru_to order by r.n)) ru"
+    rows = [dict(r) for r in con.execute(f"select p.*, {german}, {russian} from pair p order by p.book_id, p.de_from")]
+
+    def side(row, other):
+        return {k: other[k] for k in ("de", "ru")} if other and other["book_id"] == row["book_id"] else None
+
+    around = zip([None, *rows], rows, [*rows[1:], None])
+    return [{**row, "before": side(row, a), "after": side(row, b)} for a, row, b in around if row["state"] == "сомнительная"]
+
+
+def apply_decisions(con: sqlite3.Connection, decisions: list[dict]) -> None:
+    """Решения проверки пар: ok и missing подтверждают, fix меняет границы, merge соединяет пару с соседними до пары to."""
+    for d in decisions:
+        if d["verdict"] in ("ok", "missing"):
+            if get_pair(con, d["id"])["state"] == "сомнительная":  # соседняя правка могла уже исправить пару
+                confirm(con, d["id"])
+        elif d["verdict"] == "fix":
+            move_boundary(con, d["id"], d["ru_from"], d["ru_to"])
+        elif d["verdict"] == "merge":
+            merge(con, d["id"], d["to"])
+        else:
+            raise Impossible(f"Неизвестное решение «{d['verdict']}».")
+
+
 def _neighbours(con, pair) -> tuple[sqlite3.Row | None, sqlite3.Row | None]:
     """Ближайшие пары слева и справа, у которых есть русские предложения."""
     find = "select * from pair where book_id = ? and ru_from is not null and de_from {} ? order by de_from {} limit 1"

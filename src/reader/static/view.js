@@ -12,7 +12,7 @@ var View = (function () {
     root.setAttribute('data-tr', values.tr);
     root.style.setProperty('--ff', fonts[values.ff] || 'Literata');
     root.style.setProperty('--fs', parseFloat(values.fs) + 'px');
-    root.style.setProperty('--lh', parseFloat(values.lh));
+    root.style.setProperty('--line-height', Math.round(parseFloat(values.fs) * parseFloat(values.lh)) + 'px');
     root.style.setProperty('--pd', parseFloat(values.pd) + 'px');
   }
   apply();
