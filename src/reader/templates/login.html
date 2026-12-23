@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Вход{% endblock %}
+{% block body %}
+<main class="page pad login"><h1>Код с Mac mini</h1>
+<form method="post">
+<label for="code">Выполните на Mac mini команду <kbd>reader code</kbd> и введите шесть цифр</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus{% if error %} aria-invalid="true" aria-describedby="error"{% endif %}>
+{% if error %}<p class="error" id="error">{{ error }}</p>{% endif %}
+<label class="check"><input type="checkbox" name="kindle" value="1"{% if kindle %} checked{% endif %}> Это Kindle</label>
+<button class="button main">Войти</button>
+</form></main>
+{% endblock %}

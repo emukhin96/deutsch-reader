@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% macro material(name, m, waiting) %}
+<div class="row"><div><b>{{ name }}</b>
+{% if m.state == 'ошибка' %}<small class="error">{{ m.error }}</small>
+{% elif m.state == 'готовится' %}<small>Готовится, {{ m.progress }} %</small>{{ p.bar(m.progress) }}
+{% else %}<small>{{ waiting if m.state == 'ожидает' else 'Готов' }}</small>{% endif %}</div>
+{% if m.state == 'ошибка' %}<form method="post" action="/materials/{{ m.id }}/retry"><button class="button small">Повторить</button></form>{% endif %}
+{% if m.kind == 'ru' %}<a class="button small" href="/books/{{ m.book_id }}/translation/delete">Удалить</a>{% endif %}</div>
+{% endmacro %}
+{% block title %}Материалы{% endblock %}
+{% block body %}
+<main class="page">{{ p.top('Материалы', '/') }}
+<h2 class="pad" lang="de">{{ book.title }}</h2>
+{{ material('Немецкий текст', de, 'Ожидает') }}
+{% if ru %}{{ material('Перевод', ru, 'Ожидает' if de.state == 'готов' else 'Ожидает немецкий текст') }}
+{% else %}<div class="row"><div><b>Перевод</b><small>Не загружен</small></div>{% if device.kind != 'kindle' %}<a class="button small" href="/books/{{ book.id }}/translation">Добавить</a>{% endif %}</div>{% endif %}
+<div class="pad">{% if book.state == 'доступна' %}<a class="button main" href="/books/{{ book.id }}">Читать</a>{% endif %}
+<a class="button" href="/books/{{ book.id }}/delete">Удалить книгу</a></div>
+</main>
+{% endblock %}

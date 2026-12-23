@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}Оглавление{% endblock %}
+{% block body %}
+<main class="page">{{ p.top('Оглавление', '/books/%d' % book.id) }}
+{% for c in chapters %}
+<a class="row link" href="/books/{{ book.id }}/chapters/{{ c.n }}"{% if c.n == place.chapter %} aria-current="true"{% endif %}><div><b lang="de">{{ c.title or 'Глава %d' % c.n }}</b>
+{% if c.n == place.chapter %}<small>Место чтения</small>{% endif %}</div></a>
+{% endfor %}
+</main>
+{% endblock %}

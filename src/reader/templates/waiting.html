@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}{{ book.title }}{% endblock %}
+{% block body %}
+<main class="page">{{ p.top(book.title, '/') }}
+<div class="pad">
+{% if de.state == 'ошибка' %}<h2>Подготовка не удалась</h2><p class="error">{{ de.error }}</p>
+<form method="post" action="/materials/{{ de.id }}/retry"><button class="button main">Повторить</button></form>
+{% else %}<h2>Готовим немецкий текст</h2>{{ p.bar(de.progress) }}
+<p>Делим текст на предложения, готово {{ de.progress }} %. Книга откроется, когда этот шаг закончится.</p>{% endif %}
+</div></main>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}Исправить пару{% endblock %}
+{% block body %}
+<main class="page">{{ p.top('Исправить пару', back) }}
+<form class="pad" method="post" action="/pairs/{{ pair.id }}/boundary">
+<p class="de sel" lang="de">{% for s in german %}{{ s.text }} {% endfor %}</p>
+<p class="hint">Отметьте русские предложения, которые относятся к немецкому.</p>
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+{% for r in choices %}
+<label class="pick"><input type="checkbox" name="ru" value="{{ r.n }}"{% if pair.ru_from and pair.ru_from <= r.n <= pair.ru_to %} checked{% endif %}><span>{{ r.text }}</span></label>
+{% endfor %}
+<button class="button main">Сохранить пару</button>
+</form></main>
+{% endblock %}
