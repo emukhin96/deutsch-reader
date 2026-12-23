@@ -244,17 +244,36 @@ def _read_page(raw: bytes, entries: Entries, chapters: list[Chapter], lang: Lang
     blocks = _blocks(body, marks)
     if top and not any(kind == "heading" for kind, _ in blocks):
         blocks.insert(0, ("mark", top[0]))
+    blocks = _without_repeated_titles(blocks)
     for n, (kind, text) in enumerate(blocks):
         before, after = (blocks[n - 1] if n else ("", "")), (blocks[n + 1] if n + 1 < len(blocks) else ("", ""))
         if kind == "text":
-            if before[0] != "mark" or text.casefold() != before[1].casefold():  # название уже стоит над главой
-                _add(chapters, text, lang)
+            _add(chapters, text, lang)
         elif kind == "mark" and (after[0] == "heading" or (before[0] == "heading" and before[1].casefold() in text.casefold())):
             continue  # у главы есть свой заголовок в тексте
         elif chapters and not chapters[-1].paragraphs:  # «Erster Teil», затем «I»
             chapters[-1].title = f"{chapters[-1].title}. {text}".lstrip(". ")
         else:
             chapters.append(Chapter(text))
+
+
+def _without_repeated_titles(blocks: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Название из оглавления бывает повторено в тексте одним абзацем или по частям: «Глава 1», «Большой дом»."""
+    plain = lambda text: "".join(c for c in text.casefold() if c.isalnum())
+    out = []
+    n = 0
+    while n < len(blocks):
+        out.append(blocks[n])
+        kind, title = blocks[n]
+        n += 1
+        if kind == "mark":
+            end, joined = n, ""
+            while end < len(blocks) and blocks[end][0] == "text" and len(joined) < len(plain(title)):
+                joined += plain(blocks[end][1])
+                end += 1
+            if joined and joined == plain(title):
+                n = end
+    return out
 
 
 FOOTNOTE = re.compile(r"[\[(]?(\d{1,4}|\*+|†)[\])]?")

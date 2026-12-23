@@ -179,3 +179,15 @@ def test_long_foreword_with_real_alignment(monkeypatch):
     beads = align.BertalignEngine().beads([f"s{i}" for i in range(size)], [f"r{i}" for i in range(foreword + size)])
     wrong = [b for b in beads if b[0] and [j - foreword for j in b[1]] != b[0]]
     assert len(wrong) <= 1  # первая пара может взять последнее предложение предисловия
+
+
+def test_downloaded_model_needs_no_network(monkeypatch, tmp_path):
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    model = tmp_path / "hub/models--sentence-transformers--LaBSE"
+    assert not align.model_downloaded()
+    (model / "snapshots/abc").mkdir(parents=True)
+    (model / "snapshots/abc/model.safetensors").touch()
+    assert align.model_downloaded()
+    (model / "blobs").mkdir()
+    (model / "blobs/x.incomplete").touch()
+    assert not align.model_downloaded()

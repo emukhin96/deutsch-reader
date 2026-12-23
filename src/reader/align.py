@@ -1,12 +1,14 @@
 """Пары: какие русские предложения передают немецкое предложение."""
+import os
 import sqlite3
 from bisect import bisect_left
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from reader.library import Impossible, NotFound
 
-SURE = 0.55  # с этой оценки сопоставление уверенное; уточняется на настоящей книге
+SURE = 0.45  # с этой оценки сопоставление уверенное; проверено на 110 парах одного романа
 
 
 @dataclass
@@ -29,6 +31,8 @@ class BertalignEngine:
     """Программа bertalign с моделью LaBSE. Работает на этом компьютере, тексты никуда не уходят."""
 
     def beads(self, de, ru):
+        if model_downloaded():  # иначе загрузчик при каждой подготовке ищет новую версию модели в сети
+            os.environ.setdefault("HF_HUB_OFFLINE", "1")
         from bertalign import Bertalign
 
         text = Bertalign("\n".join(de), "\n".join(ru), is_split=True)
@@ -44,6 +48,12 @@ class BertalignEngine:
         model = get_encoder().model
         left, right = (model.encode([p[i] for p in pairs], normalize_embeddings=True) for i in (0, 1))
         return [float(a @ b) for a, b in zip(left, right)]
+
+
+def model_downloaded() -> bool:
+    home = Path(os.environ.get("HF_HOME") or Path.home() / ".cache/huggingface")
+    model = home / "hub/models--sentence-transformers--LaBSE"
+    return any(model.glob("snapshots/*/model.safetensors")) and not any(model.glob("blobs/*.incomplete"))
 
 
 def _mutual_matches(de, ru) -> list[tuple[int, int]]:

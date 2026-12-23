@@ -237,3 +237,13 @@ def test_s12_damaged_compressed_data(tmp_path):
     p.write_bytes(raw)
     with pytest.raises(Unreadable, match="повреждён"):
         read_book(p, "de")
+
+
+def test_epub_title_split_into_paragraphs_is_not_text(tmp_path):
+    p = books.epub(tmp_path / "b.epub", [("", ["Глава 1", "БОЛЬШОЙ ДОМ", "Это был не сон."])], nav='</p><a href="text/c0.xhtml">Глава 1 Большой дом</a><p>')
+    assert shape(read_book(p, "ru")) == [("Глава 1 Большой дом", [["Это был не сон."]])]
+
+
+def test_epub_text_that_starts_like_title_stays(tmp_path):
+    p = books.epub(tmp_path / "b.epub", [("", ["Es war.", "Ende."])], nav='</p><a href="text/c0.xhtml">Es war. Einmal</a><p>')
+    assert shape(read_book(p, "de")) == [("Es war. Einmal", [["Es war."], ["Ende."]])]
