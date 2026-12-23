@@ -3,7 +3,7 @@
 {% block title %}Запись{% endblock %}
 {% block body %}
 <main class="page">{{ p.top('Запись', '/words') }}
-<form class="pad fields" method="post">
+<form class="pad write" method="post">
 {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
 <label>По-немецки<textarea name="de" lang="de" rows="{{ 1 if entry.kind == 'слово' else 3 }}" required>{{ typed.de }}</textarea></label>
 <label>Перевод<textarea name="ru" rows="3">{{ typed.ru }}</textarea></label>

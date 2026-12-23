@@ -25,8 +25,9 @@
 {% endfor %}
 </div></div></main>
 <div id="note" class="note" role="status" hidden><span></span><button id="undo" hidden>Отменить</button></div>
-<section id="sheet" class="sheet" hidden><button class="round close" id="sheet-close" aria-label="Закрыть">{{ p.icon('close') }}</button><div id="sheet-body"></div></section>
-<section id="view" class="sheet" aria-label="Вид" hidden><button class="round close" id="view-done" aria-label="Закрыть">{{ p.icon('close') }}</button><h2>Вид</h2>
+<section id="sheet" class="sheet" hidden><div class="sheet-top"><div id="sheet-body"></div><button class="round close" id="sheet-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div><div id="sheet-rest"></div></section>
+<section id="view" class="sheet" aria-label="Вид" hidden><div class="sheet-top"><h2>Вид</h2><button class="round close" id="view-done" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div class="fields">
 {% for id, name, options in [
  ('bg', 'Фон', [('w', 'Белый'), ('s', 'Сепия'), ('g', 'Серый'), ('d', 'Тёмный')]),
  ('ff', 'Шрифт', [('literata', 'Literata'), ('ptserif', 'PT Serif'), ('golos', 'Golos Text')]),
@@ -36,13 +37,13 @@
  ('tr', 'Перевод', [('show', 'Показывать'), ('hide', 'Скрыть')])] if not (id == 'bg' and device.kind == 'kindle') %}
 <label>{{ name }}<select id="v-{{ id }}" data-view="{{ id }}">{% for v, t in options %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></label>
 {% endfor %}
-</section>
-<section id="more" class="sheet" aria-label="Действия с предложением" hidden><button class="round close" id="more-close" aria-label="Закрыть">{{ p.icon('close') }}</button>
-<div class="stack"><button class="button" id="mark-save">Сохранить закладку</button><button class="button" id="mark-passage">Отметить отрывок</button>
+</div></section>
+<section id="more" class="sheet" aria-label="Действия с предложением" hidden><div class="sheet-top"><h2>Предложение</h2><button class="round close" id="more-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div class="actions"><button class="button" id="pair-save">Сохранить в словарик</button><button class="button" id="mark-save">Сохранить закладку</button><button class="button" id="mark-passage">Отметить отрывок</button>
 <button class="button" id="pair-here">Читать отсюда</button><a class="button" id="pair-fix">Исправить пару</a></div></section>
 <footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
 <div id="return" class="pill" hidden><button class="button main" id="to-place">К месту чтения</button><button class="button" id="from-here">Читать отсюда</button><button class="round close" id="return-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
-<div id="pair" class="pill" hidden><button class="button" id="pair-analysis">Разбор</button><button class="button" id="pair-save">Сохранить</button><button class="button" id="pair-more">Ещё</button><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="pair" class="pill" hidden><button class="button" id="pair-analysis">Разбор</button><button class="button" id="pair-more">Ещё</button><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
 <div id="passage" class="pill" hidden><button class="button main" id="passage-main"></button><button class="button" id="passage-second"></button><button class="round close" id="passage-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
 <button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>
 <script src="{{ static('reader.js') }}"></script>

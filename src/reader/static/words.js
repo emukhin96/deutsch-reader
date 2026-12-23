@@ -50,14 +50,14 @@
   }
 
   function group(parts) {
-    var el = node('div', '', 'pair-of');
+    var el = node('div', '', 'actions');
     ui.each(parts, function (x) { el.appendChild(x); });
     return el;
   }
 
   function show(parts, near, cls) {
     busy = true;
-    ui.openSheet(parts, near, cls);
+    ui.openSheet(parts.slice(0, 1), near, cls, parts.slice(1));
     ui.refresh();
   }
 
@@ -190,6 +190,7 @@
   $('pair-save').onclick = function () {
     var n = ui.selected(), pair = ui.pairOf(n), body = { book: ui.book, sentence: n, whole: true, text: sentence(n),
       ru: pair ? pair.textContent : '', source: $('title').textContent + ', глава ' + ui.chapter };
+    ui.unmark();
     if (Outbox.find('entry', body)) return ui.note('Предложение уже сохранено ' + DEVICE);
     save(body, function (answer, status) {
       if (!answer) ui.note('Предложение сохранено ' + DEVICE + ' и отправится, когда вернётся связь');

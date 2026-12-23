@@ -209,6 +209,7 @@ var Reader = (function () {
     setHidden($('pair-fix'), !pair);
     setHidden($('pair-here'), following);
     setHidden($('pair-close'), !$('sheet').hasAttribute('hidden'));  /* у открытой панели свой крестик */
+    $('pair').className = 'pill' + ($('sheet').hasAttribute('hidden') ? '' : ' bare');
     setHidden($('pair'), !marked);
     setHidden($('return'), !question);
     setHidden($('where'), marked || question || passage);
@@ -428,7 +429,7 @@ var Reader = (function () {
   }
 
   function paintLines(p, rects, cls) {
-    var box = p.getBoundingClientRect(), base = text.getBoundingClientRect(), lh = 2 * half(p), rows = [], first = true;
+    var box = p.getBoundingClientRect(), base = text.getBoundingClientRect(), lh = 2 * half(p), rows = [], first = true, out = cls ? 1 : 4;  // фон слова не заходит на соседние знаки
     each(rects, function (r) {
       var k = Math.floor(((r.top + r.bottom) / 2 - box.top) / lh), row = rows[k];
       if (!r.width) return;
@@ -440,8 +441,8 @@ var Reader = (function () {
       var bar = document.createElement('i'), top = Math.round(box.top - base.top + k * lh);
       bar.style.top = top + 'px';
       bar.style.height = Math.round(box.top - base.top + (k + 1) * lh) - top + 'px';
-      bar.style.left = Math.floor(row[0] - base.left) - 4 + 'px';
-      bar.style.width = Math.ceil(row[1] - row[0]) + 9 + 'px';
+      bar.style.left = Math.floor(row[0] - base.left) - out + 'px';
+      bar.style.width = Math.ceil(row[1] - row[0]) + 2 * out + 1 + 'px';
       bar.className = cls + (first ? ' first' : '') + (k === rows.length - 1 ? ' last' : '');
       first = false;
       $('marks').appendChild(bar);
@@ -511,10 +512,12 @@ var Reader = (function () {
     return 'sheet' + (at && at.top > box.top + box.height / 2 ? ' above' : '');
   }
 
-  function openSheet(parts, near, cls) {
-    var sheet = $('sheet'), content = $('sheet-body');
-    content.innerHTML = '';
-    each(parts, function (el) { content.appendChild(el); });
+  /* parts стоят на одной линии с крестиком, rest под ними во всю ширину. */
+  function openSheet(parts, near, cls, rest) {
+    var sheet = $('sheet');
+    $('sheet-body').innerHTML = $('sheet-rest').innerHTML = '';
+    each(parts, function (el) { $('sheet-body').appendChild(el); });
+    each(rest || [], function (el) { $('sheet-rest').appendChild(el); });
     sheet.className = cls ? 'sheet ' + cls : side(near);
     sheet.scrollTop = 0;
     setHidden($('more'), true);

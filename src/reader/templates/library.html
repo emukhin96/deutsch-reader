@@ -3,7 +3,7 @@
 {% block title %}Библиотека{% endblock %}
 {% block body %}
 <main class="page">
-<header class="top"><h1 class="big">Библиотека</h1>{% if device.kind != 'kindle' %}<a class="button small" href="/books/new">Добавить</a>{% endif %}</header>
+<header class="top"><h1>Библиотека</h1>{% if device.kind != 'kindle' %}<a class="button small" href="/books/new">Добавить</a>{% endif %}</header>
 {% for b in books %}
 <article class="book"><a class="open" href="/books/{{ b.id }}"><span class="cover c{{ b.id % 3 }}" aria-hidden="true">{{ b.title.split()[-1][:1]|upper }}</span>
 <span><b lang="de">{{ b.title }}</b>{% if b.author %}<small>{{ b.author }}</small>{% endif %}
@@ -21,6 +21,6 @@
 <div class="pad"><p>Добавьте первую книгу на немецком. Подойдут файлы EPUB и TXT.</p>{% if device.kind == 'kindle' %}<p>Загрузить файл можно с телефона или компьютера.</p>{% endif %}</div>
 {% endfor %}
 <a class="row link" href="/words"><div><b>Словарик</b><small>Слова и фразы из книг и фильмов</small></div></a>
-<footer class="pad"><a href="/devices">Устройства</a></footer>
+<footer class="pad"><a class="more" href="/devices">Устройства</a></footer>
 </main>
 {% endblock %}

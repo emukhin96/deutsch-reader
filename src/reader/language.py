@@ -98,10 +98,12 @@ class ClaudeModel:
             str(Path(p).expanduser()) for p in ("~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin")))
         if not program:
             raise Silent("программа claude не найдена")
+        # Личные настройки, плагины и CLAUDE.md не попадают в запрос, а предложения из книги не копятся в истории claude
         env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
         with tempfile.TemporaryDirectory() as empty:
             try:
-                done = subprocess.run([program, "-p", "--model", "sonnet", "--strict-mcp-config", "--tools", "", "--system-prompt", system],
+                done = subprocess.run([program, "-p", "--safe-mode", "--no-session-persistence", "--model", "sonnet",
+                                       "--strict-mcp-config", "--tools", "", "--system-prompt", system],
                                       input=json.dumps(data, ensure_ascii=False), capture_output=True, encoding="utf-8",
                                       env=env, cwd=empty, timeout=self.timeout)
             except (subprocess.TimeoutExpired, OSError) as error:
