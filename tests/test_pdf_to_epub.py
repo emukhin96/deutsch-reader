@@ -32,8 +32,11 @@ def test_pieces_of_one_line_are_joined():
 
 
 def test_broken_paragraph_is_joined():
-    pages = [[L(100, 40, 22, "Eins"), L(62, 70, 12, "Es hatte nicht"), L(62, 84, 12, "geregnet."), L(42, 91, 12, "Es war"), L(42, 94.5, 12, "kalt."), L(42, 98, 12, "Punkt."), L(62, 105, 12, "Nummer 4"), L(62, 112, 12, "Surrey")]]
-    assert tool.chapters(pages) == [("Eins", ["Es hatte nicht geregnet. Es war kalt. Punkt.", "Nummer 4", "Surrey"])]
+    text = [(62, "Es hatte nicht"), (62, "geregnet."), *[(42, f"Zeile {n}.") for n in range(5)], (62, "Nummer 4"), (62, "Surrey")]
+    pages = [[L(100, 40, 22, "Eins"), *(L(x, 70 + 14 * i, 12, t) for i, (x, t) in enumerate(text))]]
+    joined = "Es hatte nicht geregnet. Zeile 0. Zeile 1. Zeile 2. Zeile 3. Zeile 4."
+    assert tool.chapters(pages) == [("Eins", [joined, "Nummer 4", "Surrey"])]
+
 
 
 def test_scan_spaces():
