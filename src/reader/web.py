@@ -1,4 +1,5 @@
 """Страницы и маршруты читалки."""
+import hashlib
 import json
 import sqlite3
 import time
@@ -27,6 +28,13 @@ MAX_FILE = 100_000_000
 
 templates = Environment(loader=FileSystemLoader(HERE / "templates"), autoescape=True, trim_blocks=True, lstrip_blocks=True)
 
+
+def static(name: str) -> str:
+    """Адрес меняется вместе с файлом, поэтому браузер не берёт старую копию."""
+    return f"/static/{name}?v={hashlib.sha256((HERE / 'static' / name).read_bytes()).hexdigest()[:8]}"
+
+
+templates.globals["static"] = static
 
 
 class Context:
@@ -329,8 +337,8 @@ class Headers:
             if message["type"] == "http.response.start":
                 message["headers"] += [(b"content-security-policy", b"default-src 'self'; frame-ancestors 'none'"),
                                        (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"same-origin")]
-                if not scope["path"].startswith("/static/"):
-                    message["headers"].append((b"cache-control", b"no-store"))
+                static_file = scope["path"].startswith("/static/")
+                message["headers"].append((b"cache-control", b"no-cache" if static_file else b"no-store"))
             await send(message)
 
         await self.app(scope, receive, add if scope["type"] == "http" else send)

@@ -187,3 +187,12 @@ def test_place_route(client, con, upload, run):
     assert client.post("/books/1/place", json={"sentence": 99, "base": 2}).status_code == 400
     assert client.post("/books/1/place", json={"sentence": "x", "base": 2}).status_code == 400
     assert client.post("/books/1/place", content=b"{").status_code == 400
+
+
+def test_updated_files_replace_old_copies(client):
+    """После обновления читалки браузер не показывает старое оформление."""
+    page = client.get("/devices").text
+    links = re.findall(r'"(/static/[^"]+)"', page)
+    assert links and all(re.search(r"\?v=[0-9a-f]{8}$", link) for link in links)
+    assert all(client.get(link).status_code == 200 for link in links)
+    assert client.get("/static/reader.css").headers["cache-control"] == "no-cache"

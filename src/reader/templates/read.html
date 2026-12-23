@@ -41,5 +41,5 @@
 <footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
 <div id="return" class="pill" hidden><button class="button main" id="to-place"></button><button class="button" id="from-here">Читать отсюда</button></div>
 <button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>
-<script src="/static/reader.js"></script>
+<script src="{{ static('reader.js') }}"></script>
 {% endblock %}
