@@ -71,7 +71,7 @@ class Reader:
 
     def open(self, path=None):
         self.page.goto(self.url + (path or f"/books/{self.book}"))
-        self.page.wait_for_function("window.Reader && Reader.ready")
+        self.page.wait_for_function("() => window.Reader && Reader.ready")
         return self
 
     def first(self):
@@ -105,6 +105,7 @@ def open_reader(browser, server, con, book):
     def make(kind="phone", **kw):
         width, height = SIZES[kind]
         context = browser.new_context(viewport={"width": width, "height": height}, **kw)
+        context.set_default_timeout(8000)
         contexts.append(context)
         agent = {"phone": "iPhone", "kindle": "Kindle", "computer": "Macintosh"}[kind]
         context.add_cookies([{"name": "reader_device", "url": server,

@@ -80,7 +80,7 @@ def test_s33_boundary(open_reader, con):
     choices.nth(1).click()
     r.page.get_by_role("button", name="Сохранить пару").click()
     r.page.wait_for_url(re.compile(r"/chapters/1#s3$"))
-    r.page.wait_for_function("window.Reader && Reader.ready")
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
     row = con.execute("select ru_from, ru_to, state from pair where de_from = 3").fetchone()
     assert row["state"] == "исправленная" and row["ru_from"] == row["ru_to"]
     assert r.page.locator('[data-from="3"]').inner_text()
@@ -148,7 +148,7 @@ def test_s88_contents_jump_keeps_place(open_reader, saved):
     r = open_reader().open()
     r.page.click("[aria-label=Оглавление]")
     r.page.get_by_role("link", name="III").click()
-    r.page.wait_for_function("window.Reader && Reader.ready")
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
     assert r.visible("#return")
     r.next()
     assert saved() == 1
@@ -291,7 +291,7 @@ def test_settings_survive_reload_and_stay_on_device(open_reader):
     r.page.select_option("#v-bg", "d")
     r.page.select_option("#v-ff", "golos")
     r.page.reload()
-    r.page.wait_for_function("window.Reader && Reader.ready")
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
     assert r.page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(27, 29, 35)"
     assert "Golos" in r.page.locator(".de").first.evaluate("e => getComputedStyle(e).fontFamily")
     other.page.reload()
@@ -358,3 +358,72 @@ def test_nothing_sticks_out(open_reader, kind):
         assert r.page.evaluate("document.documentElement.scrollWidth <= innerWidth"), path
         small = r.page.evaluate("""[...document.querySelectorAll('a.button, button, a.round')].filter(e => e.offsetParent && (e.offsetHeight < 44 || e.offsetWidth < 44)).map(e => e.outerHTML.slice(0, 80))""")
         assert small == [], path
+
+
+def test_s85_other_device_moved_before_chapter_change(open_reader, con, book, saved):
+    """Телефон переходит в следующую главу, а на другом устройстве место уже дальше."""
+    kindle, r = open_reader("kindle").open(), open_reader("phone").open()
+    while r.page.evaluate("Reader.page() < Reader.pages() - 1"):
+        r.next()
+    saved(r.page.evaluate("Reader.first()"))
+    r.page.wait_for_load_state("networkidle")
+    device = con.execute("select id from device where name = 'Kindle'").fetchone()[0]
+    places.save_place(con, book, 50, places.open_place(con, book).version, device)
+    r.next()
+    r.page.get_by_text("На Kindle вы ушли дальше").wait_for()
+    assert "Там глава 3, здесь глава 2." in r.page.locator("#sheet").inner_text()
+    r.page.get_by_role("button", name="Остаться здесь").click()
+    assert saved(21) == 21
+
+
+@ALL
+def test_rereading_into_chapter_with_place_starts_at_its_beginning(open_reader, con, book, saved, kind):
+    r = open_reader(kind)
+    put_place(con, book, 37)
+    r.open("/books/1/chapters/1")
+    while r.page.url.endswith("/chapters/1"):
+        r.next()
+    assert r.first() == 21 and r.page.evaluate("Reader.page()") == 0
+    assert saved() == 37 and r.visible("#return")
+
+
+def test_deleted_book_can_be_left(open_reader, con, book):
+    r = open_reader().open()
+    from reader import library
+    library.delete_book(con, book)
+    r.page.click("#next")
+    r.page.get_by_text("Возможно, книгу удалили.").wait_for()
+
+
+def test_s94_place_is_sent_from_library_page(open_reader, saved):
+    r = open_reader().open()
+    r.page.context.set_offline(True)
+    r.next()
+    n = r.first()
+    r.page.get_by_text("Место чтения сохранено").wait_for()
+    context = r.page.context
+    r.page.close()
+    context.set_offline(False)
+    page = context.new_page()
+    page.goto(r.url + "/")
+    assert saved(n) == n
+    page.wait_for_function("() => localStorage.length === 0")
+
+
+def test_slow_fonts_do_not_cut_lines(open_reader):
+    r = open_reader()
+    held = []
+    r.page.route("**/*.woff2", lambda route: held.append(route))
+    r.page.goto(r.url + "/books/1", wait_until="domcontentloaded")
+    r.page.wait_for_function("() => window.Reader && Reader.ready", timeout=10000)
+    before = r.page.evaluate("document.querySelector('.par').offsetHeight + ':' + Reader.pages()")
+    for route in held:
+        route.continue_()
+    r.page.evaluate("document.fonts.ready")
+    r.page.wait_for_timeout(300)
+    cut = r.page.evaluate("""() => { let cut = 0; const f = document.getElementById('clip');
+      for (let i = 0; i < Reader.pages(); i++) { Reader.turnTo(i); const b = f.getBoundingClientRect();
+        document.querySelectorAll('.par span').forEach(e => [...e.getClientRects()].forEach(q => {
+          const c = (q.top + q.bottom) / 2, h = q.height * .32; if (c > b.top && c < b.bottom && (c - h < b.top - 1 || c + h > b.bottom + 1)) cut++ })) }
+      return cut }""")
+    assert held and cut == 0, before

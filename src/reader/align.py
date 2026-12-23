@@ -1,5 +1,6 @@
 """Пары: какие русские предложения передают немецкое предложение."""
 import sqlite3
+from bisect import bisect_left
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -30,7 +31,12 @@ class BertalignEngine:
     def beads(self, de, ru):
         from bertalign import Bertalign
 
-        return Bertalign("\n".join(de), "\n".join(ru), is_split=True).align_sents()
+        text = Bertalign("\n".join(de), "\n".join(ru), is_split=True)
+        first, last, ru_first, ru_last = common_part(_mutual_matches(text.src_vecs[0], text.tgt_vecs[0]), len(de), len(ru))
+        text.src_vecs, text.src_lens = text.src_vecs[:, first:last], text.src_lens[:, first:last]
+        text.tgt_vecs, text.tgt_lens = text.tgt_vecs[:, ru_first:ru_last], text.tgt_lens[:, ru_first:ru_last]
+        text.src_num, text.tgt_num = last - first, ru_last - ru_first
+        return [([i + first for i in left], [j + ru_first for j in right]) for left, right in text.align_sents()]
 
     def similarities(self, pairs):
         from bertalign.encoder import get_encoder
@@ -38,6 +44,65 @@ class BertalignEngine:
         model = get_encoder().model
         left, right = (model.encode([p[i] for p in pairs], normalize_embeddings=True) for i in (0, 1))
         return [float(a @ b) for a, b in zip(left, right)]
+
+
+def _mutual_matches(de, ru) -> list[tuple[int, int]]:
+    """Предложения, которые ближе всего друг к другу в обе стороны. Остаётся более похожая половина."""
+    import numpy as np
+
+    de, ru = (v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9) for v in (de, ru))
+    best_ru, best_de = np.zeros(len(de), int), np.zeros(len(ru), int)
+    score_de = np.full(len(ru), -np.inf)
+    score_ru = np.zeros(len(de))
+    for start in range(0, len(de), 1024):  # вся таблица сходства большого романа не поместится в память
+        table = de[start:start + 1024] @ ru.T
+        best_ru[start:start + 1024], score_ru[start:start + 1024] = table.argmax(1), table.max(1)
+        better = table.max(0) > score_de
+        best_de[better], score_de[better] = start + table.argmax(0)[better], table.max(0)[better]
+    mutual = [i for i in range(len(de)) if best_de[best_ru[i]] == i]
+    if not mutual:
+        return []
+    enough = np.median(score_ru[mutual])
+    return [(i, int(best_ru[i])) for i in mutual if score_ru[i] >= enough]
+
+
+SPARE = 10  # столько лишних предложений остаётся на краю, bertalign отбрасывает их сам
+
+
+def common_part(matches: list[tuple[int, int]], de: int, ru: int) -> tuple[int, int, int, int]:
+    """Границы общей части двух текстов: предисловие или послесловие есть только в одном из них.
+
+    bertalign ищет пару недалеко от диагонали, поэтому длинное предисловие сбивает начало книги."""
+    chain = _longest_rise(matches)
+    start = next((p for k, p in enumerate(chain) if _supported(p, chain[k + 1:k + 7])), None)
+    end = next((chain[k] for k in range(len(chain) - 1, -1, -1) if _supported(chain[k], chain[max(0, k - 6):k])), None)
+    if not start or not end or start >= end:
+        return 0, de, 0, ru
+    (i, j), (after_i, after_j) = start, (de - 1 - end[0], ru - 1 - end[1])
+    return (max(0, i - 2 * j - SPARE), min(de, end[0] + 1 + 2 * after_j + SPARE),
+            max(0, j - 2 * i - SPARE), min(ru, end[1] + 1 + 2 * after_i + SPARE))
+
+
+def _supported(point: tuple[int, int], near: list[tuple[int, int]]) -> bool:
+    """Рядом идут другие совпадения примерно с тем же шагом: значит, это не случайное сходство."""
+    steps = [(abs(i - point[0]), abs(j - point[1])) for i, j in near]
+    return sum(abs(a - b) <= max(5, a / 2) for a, b in steps) >= 4
+
+
+def _longest_rise(matches: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Самая длинная цепочка совпадений, в которой оба текста идут вперёд."""
+    ends: list[int] = []
+    last: list[int] = []
+    before: list[int] = []
+    for n, (_, j) in enumerate(matches):
+        at = bisect_left(ends, j)
+        before.append(last[at - 1] if at else -1)
+        ends[at:at + 1], last[at:at + 1] = [j], [n]
+    chain, n = [], last[-1] if last else -1
+    while n >= 0:
+        chain.append(matches[n])
+        n = before[n]
+    return chain[::-1]
 
 
 def make_pairs(de: list[str], ru: list[str], engine: Engine) -> list[Draft]:
@@ -107,12 +172,16 @@ def move_boundary(con: sqlite3.Connection, pair_id: int, ru_from: int, ru_to: in
         low, high = _limits(con, pair)
         if not low <= ru_from <= ru_to <= high:
             raise Impossible("Выберите соседние русские предложения.")
+        # Остаток соседней пары, которую разрезал выбор, переходит паре с другой стороны.
+        rest_after, rest_before = before and ru_to < before["ru_to"], after and ru_from > after["ru_from"]
+        if (rest_after and not after) or (rest_before and not before):
+            raise Impossible("Отметьте русские предложения до конца, иначе часть перевода пропадёт.")
         new = {pair_id: (ru_from, ru_to)}
         if before:
-            end = ru_from - 1 if ru_from <= before["ru_to"] or before["ru_to"] + 1 == pair["ru_from"] else before["ru_to"]
+            end = ru_from - 1 if ru_from <= before["ru_to"] or before["ru_to"] + 1 == pair["ru_from"] or rest_before else before["ru_to"]
             new[before["id"]] = (before["ru_from"], end)
         if after:
-            start = ru_to + 1 if ru_to >= after["ru_from"] or after["ru_from"] - 1 == pair["ru_to"] else after["ru_from"]
+            start = ru_to + 1 if ru_to >= after["ru_from"] or after["ru_from"] - 1 == pair["ru_to"] or rest_after else after["ru_from"]
             new[after["id"]] = (start, after["ru_to"])
         for old in (before, pair, after):
             if old and new[old["id"]] != (old["ru_from"], old["ru_to"]):

@@ -1,3 +1,4 @@
+import zipfile
 import pytest
 
 from reader.importer import Unreadable, read_book, split_sentences
@@ -145,4 +146,94 @@ def test_s12_wrong_language(tmp_path):
         read_book(p, "ru")
     p.write_text("Это был не сон.")
     with pytest.raises(Unreadable, match="^В файле roman.txt нет немецкого текста. Выберите немецкую книгу.$"):
+        read_book(p, "de")
+
+
+def shape(text):
+    return [(c.title, c.paragraphs) for c in text.chapters]
+
+
+def txt(tmp_path, body):
+    p = tmp_path / "b.txt"
+    p.write_text(body, encoding="utf-8")
+    return read_book(p, "de")
+
+
+def test_txt_blank_lines_only_around_headings(tmp_path):
+    text = txt(tmp_path, "Kapitel 1\n\nEr ging.\nSie blieb.\nEs war kein Traum.\n\nKapitel 2\n\nEnde.\nSchluss.")
+    assert shape(text) == [("Kapitel 1", [["Er ging."], ["Sie blieb."], ["Es war kein Traum."]]), ("Kapitel 2", [["Ende."], ["Schluss."]])]
+
+
+def test_txt_heading_without_blank_line(tmp_path):
+    assert shape(txt(tmp_path, "Kapitel 1\nEr ging\nnach Hause.\n\nEnde.")) == [("Kapitel 1", [["Er ging nach Hause."], ["Ende."]])]
+
+
+def test_txt_sentence_with_teil_is_not_heading(tmp_path):
+    assert shape(txt(tmp_path, "Teil des Hauses brannte.\n\nEnde.")) == [("", [["Teil des Hauses brannte."], ["Ende."]])]
+
+
+@pytest.mark.parametrize("mark", ['<sup><a href="#f">1</a></sup>', '<a href="#f"><sup>1</sup></a>', '<a epub:type="noteref" href="n.xhtml">12</a>',
+                                  '<a role="doc-noteref" href="#f">*</a>', '<a href="#f">[3]</a>'])
+def test_epub_footnote_marks_are_skipped(tmp_path, mark):
+    text = read_book(books.epub(tmp_path / "b.epub", [("I", [f"Er ging nach Hause.{mark} Dann schlief er."])]), "de")
+    assert text.chapters[0].paragraphs == [["Er ging nach Hause.", "Dann schlief er."]]
+
+
+def test_epub_link_text_stays(tmp_path):
+    text = read_book(books.epub(tmp_path / "b.epub", [("I", ['Er las <a href="#x">den Brief</a>.'])]), "de")
+    assert text.chapters[0].paragraphs == [["Er las den Brief."]]
+
+
+PAGE = '<html><body>{}<p id="k1">Kap 1</p><p>Eins.</p><p><a id="k2"></a>Kap 2</p><p>Zwei.</p><div id="k3"><p>Drei.</p></div></body></html>'
+LINKS = "".join(f'<li><a href="text/c0.xhtml#k{i}">Kap {i}</a></li>' for i in (1, 2, 3))
+CHAPTERS = [("Kap 1", [["Eins."]]), ("Kap 2", [["Zwei."]]), ("Kap 3", [["Drei."]])]
+
+
+def test_epub_chapters_start_at_contents_anchors(tmp_path):
+    p = books.epub(tmp_path / "b.epub", [("", [])], nav=f"</p><ol>{LINKS}</ol><p>")
+    assert shape(read_book(replaced(p, "OEBPS/text/c0.xhtml", PAGE.format("")), "de")) == CHAPTERS
+
+
+def test_epub_anchors_under_book_heading(tmp_path):
+    p = books.epub(tmp_path / "b.epub", [("", [])], nav=f"</p><ol>{LINKS}</ol><p>")
+    text = read_book(replaced(p, "OEBPS/text/c0.xhtml", PAGE.format("<h1>Roman</h1>")), "de")
+    assert [c.title for c in text.chapters] == ["Roman. Kap 1", "Kap 2", "Kap 3"]
+
+
+def test_epub_anchor_at_heading_does_not_repeat_it(tmp_path):
+    p = books.epub(tmp_path / "b.epub", [("", [])], nav='</p><a href="text/c0.xhtml#a">I</a> <a href="text/c0.xhtml#b">II</a><p>')
+    page = '<html><body><h2 id="a">I</h2><p>Eins.</p><a id="b"></a><h2>II</h2><p>Zwei.</p></body></html>'
+    assert shape(read_book(replaced(p, "OEBPS/text/c0.xhtml", page), "de")) == [("I", [["Eins."]]), ("II", [["Zwei."]])]
+
+
+def test_epub_page_list_is_not_contents(tmp_path):
+    nav = ('</p><nav epub:type="toc"><a href="text/c0.xhtml">Anfang</a></nav>'
+           '<nav epub:type="page-list"><a href="text/c1.xhtml#p17">17</a></nav><p>')
+    text = read_book(books.epub(tmp_path / "b.epub", [("", ["Eins."]), ("", ["Zwei."])], nav=nav), "de")
+    assert shape(text) == [("Anfang", [["Eins."], ["Zwei."]])]
+
+
+def replaced(path, name, body):
+    with zipfile.ZipFile(path) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    files[name] = body
+    with zipfile.ZipFile(path, "w") as z:
+        for n, b in files.items():
+            z.writestr(n, b)
+    return path
+
+
+def test_s12_damaged_compressed_data(tmp_path):
+    p = books.epub(tmp_path / "b.epub", books.DE)
+    with zipfile.ZipFile(p) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    with zipfile.ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, b in files.items():
+            z.writestr(n, b * 1)
+        info = z.getinfo("OEBPS/text/c0.xhtml")
+    raw = bytearray(p.read_bytes())
+    start = info.header_offset + 30 + len(info.filename)
+    raw[start:start + 40] = b"\xff" * 40
+    p.write_bytes(raw)
+    with pytest.raises(Unreadable, match="повреждён"):
         read_book(p, "de")

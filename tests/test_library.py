@@ -144,3 +144,16 @@ def test_s6_delete_book_removes_files(con, de, ru, worker, data):
     library.delete_book(con, book_id)
     assert library.shelf(con) == []
     assert files(data) == []
+
+
+def test_second_tap_on_upload_reports_duplicate(con, tmp_path, monkeypatch):
+    """Две загрузки одного файла идут одновременно: обе проверены до записи."""
+    p = books.epub(tmp_path / "a.epub", books.DE)
+    first = library.add_book(con, p, "a.epub")
+    checks = iter([library._digest(p)])
+    real = library._refuse_duplicate
+    monkeypatch.setattr(library, "_refuse_duplicate", lambda c, src: next(checks, None) or real(c, src))
+    with pytest.raises(library.Duplicate) as error:
+        library.add_book(con, p, "a.epub")
+    assert error.value.book_id == first
+    assert con.execute("select count(*) from book").fetchone()[0] == 1

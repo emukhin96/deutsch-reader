@@ -49,8 +49,10 @@ def add_book(con: sqlite3.Connection, src: Path, filename: str) -> int:
             book_id = con.execute("insert into book(title, author, state) values (?, ?, 'недоступна')",
                                   (text.title, text.author)).lastrowid
             _enqueue(con, book_id, "de", digest, stored)
-    except BaseException:
+    except BaseException as error:
         stored.unlink(missing_ok=True)
+        if isinstance(error, sqlite3.IntegrityError):  # второе нажатие на «Загрузить» успело раньше
+            _refuse_duplicate(con, src)
         raise
     return book_id
 
@@ -65,14 +67,21 @@ def add_translation(con: sqlite3.Connection, book_id: int, src: Path, filename: 
     try:
         with con:
             return _enqueue(con, book_id, "ru", digest, stored)
-    except BaseException:
+    except BaseException as error:
         stored.unlink(missing_ok=True)
+        if isinstance(error, sqlite3.IntegrityError):
+            _refuse_duplicate(con, src)
+            raise Impossible("У книги уже есть перевод. Сначала удалите его.") from error
         raise
 
 
-def _refuse_duplicate(con, src: Path) -> str:
+def _digest(src: Path) -> str:
     with open(src, "rb") as f:
-        digest = hashlib.file_digest(f, "sha256").hexdigest()
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _refuse_duplicate(con, src: Path) -> str:
+    digest = _digest(src)
     row = con.execute("select b.id, b.title from material m join book b on b.id = m.book_id where m.sha256 = ?",
                       (digest,)).fetchone()
     if row:

@@ -3,6 +3,7 @@ import posixpath
 import re
 import warnings
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -112,7 +113,11 @@ def _add(chapters: list[Chapter], block: str, lang: Lang) -> None:
 
 # ---------------------------------------------------------------- TXT
 
-CHAPTER_LINE = re.compile(r"(kapitel|глава|teil|часть)\s+[\w.]+.{0,60}|(erstes|zweites|drittes|\w+tes)\s+kapitel|[ivxlc]+\.?", re.I)
+NUMBER = (r"(\d+|[ivxlc]+|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|"
+          r"перв|втор|трет|четв[её]рт|пят|шест|седьм|восьм|девят|десят|\w+надцат|\w*двадцат)")
+CHAPTER_LINE = re.compile(rf"(kapitel|глава|teil|часть)\s+{NUMBER}(?<=\d|\w)(ая|ый|ой|ье|ья)?\b.{{0,60}}|"
+                          r"\w+tes\s+kapitel|[ivxlc]+\.?", re.I)
+ENDS = tuple(".!?…:;»«“”\"")
 
 
 def _decode(raw: bytes, lang: Lang) -> str:
@@ -124,16 +129,29 @@ def _decode(raw: bytes, lang: Lang) -> str:
         return raw.decode("cp1251" if lang == "ru" else "cp1252", "replace")
 
 
+def _is_heading(line: str) -> bool:
+    return len(line) <= 80 and bool(CHAPTER_LINE.fullmatch(line))
+
+
+def _lines_are_paragraphs(blocks: list[list[str]]) -> bool:
+    """Абзац занимает одну строку, если строки внутри блоков обычно заканчиваются концом предложения."""
+    inner = [line for block in blocks for line in block[:-1] if not _is_heading(line)]
+    return sum(line.endswith(ENDS) for line in inner) > len(inner) / 2
+
+
 def _read_txt(path: Path, name: str, lang: Lang) -> Text:
     body = _decode(path.read_bytes(), lang).replace("\r\n", "\n").replace("\r", "\n").strip()
-    blocks = re.split(r"\n\s*\n", body) if re.search(r"\n\s*\n", body) else body.split("\n")
+    blocks = [[re.sub(r"\s+", " ", line).strip() for line in b.split("\n")] for b in re.split(r"\n\s*\n", body)]
     chapters: list[Chapter] = []
+    whole_lines = len(blocks) == 1 or _lines_are_paragraphs(blocks)
     for block in blocks:
-        line = re.sub(r"\s+", " ", block).strip()
-        if len(line) <= 80 and CHAPTER_LINE.fullmatch(line):
-            chapters.append(Chapter(line))
-        else:
-            _add(chapters, line, lang)
+        if _is_heading(block[0]):
+            chapters.append(Chapter(block.pop(0)))
+        for line in block if whole_lines else [" ".join(block)]:
+            if _is_heading(line):
+                chapters.append(Chapter(line))
+            else:
+                _add(chapters, line, lang)
     return Text(Path(name).stem, "", chapters)
 
 
@@ -150,7 +168,7 @@ def _read_epub(path: Path, name: str, lang: Lang) -> Text:
     try:
         with zipfile.ZipFile(path) as z:
             return _parse_epub(z, lang)
-    except (zipfile.BadZipFile, KeyError, AttributeError, OSError, RuntimeError, ValueError, TypeError) as error:
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError, AttributeError, OSError, RuntimeError, ValueError, TypeError) as error:
         raise Unreadable(f"Файл {name} повреждён. Выберите другой файл.") from error
 
 
@@ -161,12 +179,7 @@ def _parse_epub(z: zipfile.ZipFile, lang: Lang) -> Text:
     opf = BeautifulSoup(z.read(opf_path), "xml")
     base = posixpath.dirname(opf_path)
     manifest = {i["id"]: i for i in opf.find_all("item")}
-    contents = _contents(z, names)
-    for item in manifest.values():
-        if "nav" in (item.get("properties") or "").split():
-            file = _resolve(base, item["href"])
-            for link in BeautifulSoup(z.read(file), "lxml").find_all("a", href=True):
-                contents.setdefault(_resolve(posixpath.dirname(file), link["href"]), link.get_text(" ", strip=True))
+    contents = _contents(z, names, base, manifest)
     chapters: list[Chapter] = []
     for ref in opf.find("spine").find_all("itemref"):
         item = manifest.get(ref.get("idref"))
@@ -174,7 +187,7 @@ def _parse_epub(z: zipfile.ZipFile, lang: Lang) -> Text:
             continue
         file = _resolve(base, item["href"])
         if file in names and "html" in item.get("media-type", ""):
-            _read_page(z.read(file), contents.get(file, ""), chapters, lang)
+            _read_page(z.read(file), contents.get(file, []), chapters, lang)
     meta = lambda tag: (opf.find(tag).get_text(strip=True) if opf.find(tag) else "")
     return Text(meta("title"), meta("creator"), chapters)
 
@@ -191,37 +204,72 @@ def _resolve(base: str, href: str) -> str:
     return posixpath.normpath(posixpath.join(base, unquote(href.split("#")[0])))
 
 
-def _contents(z: zipfile.ZipFile, names: set[str]) -> dict[str, str]:
-    """Названия глав из оглавления: файл → первое название, которое на него ссылается."""
-    found: dict[str, str] = {}
-    for file in sorted(names):
+Entries = list[tuple[str, str]]  # место в файле (пусто для начала) и название главы
+
+
+def _contents(z: zipfile.ZipFile, names: set[str], base: str, manifest: dict[str, Tag]) -> dict[str, Entries]:
+    """Оглавление книги: файл → главы, которые в нём начинаются. EPUB 3 хранит его в nav, EPUB 2 в ncx."""
+    links: list[tuple[str, str, str]] = []
+    for item in manifest.values():
+        if "nav" in (item.get("properties") or "").split():
+            file = _resolve(base, item["href"])
+            page = BeautifulSoup(z.read(file), "lxml")
+            toc = page.find(lambda t: t.name == "nav" and "toc" in (t.get("epub:type") or "").split())
+            links += [(file, a["href"], a.get_text(" ", strip=True)) for a in (toc or page).find_all("a", href=True)]
+    for file in sorted(names) if not links else []:
         if file.endswith(".ncx"):
             for point in BeautifulSoup(z.read(file), "xml").find_all("navPoint"):
                 target, label = point.find("content"), point.find("text")
                 if target and label:
-                    found.setdefault(_resolve(posixpath.dirname(file), target["src"]), label.get_text(" ", strip=True))
+                    links.append((file, target["src"], label.get_text(" ", strip=True)))
+    found: dict[str, Entries] = {}
+    for file, href, title in links:
+        if title:
+            found.setdefault(_resolve(posixpath.dirname(file), href), []).append((unquote(href.partition("#")[2]), title))
     return found
 
 
-def _read_page(raw: bytes, title: str, chapters: list[Chapter], lang: Lang) -> None:
+def _read_page(raw: bytes, entries: Entries, chapters: list[Chapter], lang: Lang) -> None:
     body = BeautifulSoup(raw, "lxml").body
     if body is None:
         return
-    blocks = _blocks(body)
-    if title and not any(kind == "heading" for kind, _ in blocks):
-        if blocks and blocks[0][1].casefold() == title.casefold():
-            blocks = blocks[1:]
-        blocks.insert(0, ("heading", title))
-    for kind, text in blocks:
+    marks: dict[int, list[str]] = {}
+    top = []
+    for anchor, title in entries:
+        place = anchor and body.find(lambda t: t.get("id") == anchor or t.get("name") == anchor)
+        if place:
+            marks.setdefault(id(place), []).append(title)
+        else:
+            top.append(title)
+    blocks = _blocks(body, marks)
+    if top and not any(kind == "heading" for kind, _ in blocks):
+        blocks.insert(0, ("mark", top[0]))
+    for n, (kind, text) in enumerate(blocks):
+        before, after = (blocks[n - 1] if n else ("", "")), (blocks[n + 1] if n + 1 < len(blocks) else ("", ""))
         if kind == "text":
-            _add(chapters, text, lang)
+            if before[0] != "mark" or text.casefold() != before[1].casefold():  # название уже стоит над главой
+                _add(chapters, text, lang)
+        elif kind == "mark" and (after[0] == "heading" or (before[0] == "heading" and before[1].casefold() in text.casefold())):
+            continue  # у главы есть свой заголовок в тексте
         elif chapters and not chapters[-1].paragraphs:  # «Erster Teil», затем «I»
             chapters[-1].title = f"{chapters[-1].title}. {text}".lstrip(". ")
         else:
             chapters.append(Chapter(text))
 
 
-def _blocks(body: Tag) -> list[tuple[str, str]]:
+FOOTNOTE = re.compile(r"[\[(]?(\d{1,4}|\*+|†)[\])]?")
+
+
+def _is_footnote_mark(tag: Tag) -> bool:
+    if tag.name == "sup":
+        return tag.find("a") is not None
+    if tag.name != "a" or not tag.get("href"):
+        return False
+    return ("noteref" in (tag.get("epub:type") or "") or "noteref" in (tag.get("role") or "")
+            or ("#" in tag["href"] and bool(FOOTNOTE.fullmatch(tag.get_text(strip=True)))))
+
+
+def _blocks(body: Tag, marks: dict[int, list[str]]) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     line: list[str] = []
 
@@ -231,25 +279,32 @@ def _blocks(body: Tag) -> list[tuple[str, str]]:
         if text:
             out.append((kind, text))
 
-    def walk(node: Tag):
+    def mark(node: Tag):
+        if id(node) in marks:
+            flush()
+            out.extend(("mark", title) for title in marks[id(node)])
+
+    def walk(node: Tag, heading=False):
+        if not heading:
+            mark(node)
         for child in node.children:
             if isinstance(child, NavigableString):
                 if type(child) is NavigableString:  # без комментариев и инструкций XML
                     line.append(str(child))
-            elif child.name in SKIP or (child.name == "sup" and child.find("a")):  # ссылка на сноску
+            elif child.name in SKIP or _is_footnote_mark(child):
                 continue
             elif child.name == "br":
                 line.append(" ")
             elif child.name in HEADINGS:
                 flush()
-                walk(child)
+                walk(child, heading=True)
                 flush("heading")
             elif child.name in BLOCKS or child.name in {"h4", "h5", "h6"}:
                 flush()
                 walk(child)
                 flush()
             else:
-                walk(child)
+                walk(child, heading)
 
     walk(body)
     flush()

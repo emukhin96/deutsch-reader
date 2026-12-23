@@ -12,5 +12,8 @@
 </head>
 <body{% block body_class %}{% endblock %}>
 {% block body %}{% endblock %}
+{% if device %}
+<script src="/static/places.js"></script>
+{% endif %}
 </body>
 </html>

@@ -109,3 +109,73 @@ def test_real_model_on_kafka():
     de = [s for _, ps in books.DE for p in ps for s in split_sentences(p, "de")]
     ru = [s for _, ps in books.RU for p in ps for s in split_sentences(p, "ru")]
     assert [(d.de_from, d.ru_from) for d in make_pairs(de, ru, align.BertalignEngine())] == [(1, 1), (2, 2), (3, 3), (4, 4)]
+
+
+def test_s33_rest_of_neighbour_is_not_lost(con, tmp_path):
+    """Третье предложение без перевода берёт середину соседней пары. Конец соседней пары переходит дальше."""
+    (tmp_path / "a.txt").write_text("Eins. Zwei. Drei.", encoding="utf-8")
+    (tmp_path / "r.txt").write_text("Один. Один ещё. Один снова. Три.", encoding="utf-8")
+    book_id = library.add_book(con, tmp_path / "a.txt", "a.txt")
+    library.add_translation(con, book_id, tmp_path / "r.txt", "r.txt")
+    worker = Worker(db.connect, FakeEngine(beads=[([0], [0, 1, 2]), ([1], []), ([2], [3])]))
+    worker.run_once(), worker.run_once()
+    ids = [r["id"] for r in con.execute("select id from pair order by de_from")]
+    read = lambda: [(r["ru_from"], r["ru_to"]) for r in con.execute("select * from pair order by de_from")]
+    align.move_boundary(con, ids[1], 2, 2)
+    assert read() == [(1, 1), (2, 2), (3, 4)]
+
+
+def test_s33_refuses_to_lose_sentence_at_the_end(con, tmp_path):
+    (tmp_path / "a.txt").write_text("Eins. Zwei.", encoding="utf-8")
+    (tmp_path / "r.txt").write_text("Один. Один ещё. Один снова.", encoding="utf-8")
+    book_id = library.add_book(con, tmp_path / "a.txt", "a.txt")
+    library.add_translation(con, book_id, tmp_path / "r.txt", "r.txt")
+    worker = Worker(db.connect, FakeEngine(beads=[([0], [0, 1, 2]), ([1], [])]))
+    worker.run_once(), worker.run_once()
+    last = con.execute("select id from pair where de_from = 2").fetchone()[0]
+    with pytest.raises(library.Impossible, match="до конца"):
+        align.move_boundary(con, last, 2, 2)
+
+
+def diagonal(count, shift, step=3):
+    return [(i, i + shift) for i in range(0, count, step)]
+
+
+@pytest.mark.parametrize("matches, de, ru, expected", [
+    (diagonal(3000, 400), 3000, 3400, (0, 3000, 390, 3400)),                              # предисловие переводчика
+    ([(2, 40), *diagonal(3000, 400)[2:]], 3000, 3400, (0, 3000, 384, 3400)),              # случайное сходство с предисловием
+    (diagonal(3000, 0), 3000, 3500, (0, 3000, 0, 3012)),                                   # послесловие в переводе
+    ([(i + 300, i) for i in range(0, 900, 3)], 1200, 900, (290, 1200, 0, 900)),            # предисловие в немецкой книге
+    ([(1, 5), (7, 2)], 10, 12, (0, 10, 0, 12)),                                            # опоры нет, текст целиком
+])
+def test_common_part(matches, de, ru, expected):
+    assert align.common_part(matches, de, ru) == expected
+
+
+@pytest.mark.model
+def test_long_foreword_with_real_alignment(monkeypatch):
+    """Настоящее сопоставление, но векторы предложений случайные: у перевода они близки к оригиналу."""
+    import bertalign
+    import numpy as np
+
+    rng = np.random.default_rng(1)
+    unit = lambda v: v / np.linalg.norm(v, axis=-1, keepdims=True)
+    size, foreword = 1500, 400
+    de = unit(rng.normal(size=(size, 64)))
+    ru = unit(np.vstack([rng.normal(size=(foreword, 64)), de + 0.05 * rng.normal(size=(size, 64))]))
+
+    class Encoder(bertalign.aligner.Encoder):
+        model_name = "stub"
+
+        def __init__(self): ...
+
+        def transform(self, sents, num_overlaps):
+            base = de if len(sents) == size else ru
+            layers = [unit(sum(np.vstack([np.zeros((k, 64)), base[:len(base) - k]]) for k in range(n + 1))) for n in range(num_overlaps)]
+            return np.array(layers, dtype=np.float32), np.array([np.full(len(base), 20 * (n + 1)) for n in range(num_overlaps)])
+
+    monkeypatch.setattr(bertalign.aligner, "get_encoder", lambda *a, **k: Encoder())
+    monkeypatch.setattr(bertalign.aligner, "detect_lang", lambda text: "de")
+    beads = align.BertalignEngine().beads([f"s{i}" for i in range(size)], [f"r{i}" for i in range(foreword + size)])
+    wrong = [b for b in beads if b[0] and [j - foreword for j in b[1]] != b[0]]
+    assert len(wrong) <= 1  # первая пара может взять последнее предложение предисловия

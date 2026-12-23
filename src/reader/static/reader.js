@@ -93,7 +93,7 @@ var Reader = (function () {
     var was = following, target = page + step;
     if (target < 0 || target >= pages.length) {
       target = chapter + step;
-      if (target >= 1 && target <= chapters) go('/books/' + book + '/chapters/' + target + (step < 0 ? '#last' : was ? '#next' : ''));
+      if (target >= 1 && target <= chapters) go('/books/' + book + '/chapters/' + target + (step < 0 ? '#last' : was ? '#next-' + place.sentence + '-' + version : '#first'));
       return;
     }
     turnTo(target);
@@ -154,6 +154,13 @@ var Reader = (function () {
       sending = false;
       try { answer = JSON.parse(x.responseText); } catch (e) { /* не ответ сервера читалки */ }
       if (status === 200 && !answer) { location.href = '/login'; return; }
+      if (status === 404) {  /* книгу удалили на другом устройстве */
+        pending = null;
+        remember();
+        settle(false);
+        location.href = '/books/' + book;
+        return;
+      }
       if (status === 0 || status >= 500 || !answer) {
         tried = sent.sentence;
         goOffline();
@@ -411,7 +418,8 @@ var Reader = (function () {
   function open() {
     var hash = location.hash, stored = null, n;
     try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* памяти нет, место хранит сервер */ }
-    if (hash === '#next' || hash === '#last') history.replaceState(null, '', location.pathname);
+    var next = /^#next-(\d+)-(\d+)$/.exec(hash);  /* место, с которого читатель ушёл в эту главу */
+    if (next || hash === '#last' || hash === '#first') history.replaceState(null, '', location.pathname);
     layout();
     if (stored && stored.sentence) {
       pending = stored;
@@ -419,10 +427,16 @@ var Reader = (function () {
     }
     if (hash === '#last') turnTo(pages.length - 1);
     else if ((n = /^#s(\d+)$/.exec(hash))) turnTo(pageOf(+n[1]));
-    else turnTo(place.chapter === chapter && hash !== '#next' ? pageOf(place.sentence) : 0);
+    else turnTo(place.chapter === chapter && !next && hash !== '#first' ? pageOf(place.sentence) : 0);
     api.ready = true;
-    if (hash === '#next' && place.chapter >= chapter - 1) follow();
-    else if (pending) send(function (ok) {
+    if (next) {
+      /* Если место успели сдвинуть с другого устройства, прежняя версия вызовет вопрос, где продолжать. */
+      if (place.sentence !== +next[1]) {
+        version = +next[2];
+        place = { sentence: 0, chapter: chapter };
+      }
+      follow();
+    } else if (pending) send(function (ok) {
       if (ok && place.chapter !== chapter && !hash) location.replace('/books/' + book);
     });
   }
@@ -430,6 +444,7 @@ var Reader = (function () {
   window.addEventListener('resize', relayout);
   window.addEventListener('online', function () { if (offline) check(); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relayout);
   whenFontsReady(open);
   return api;
 })();
