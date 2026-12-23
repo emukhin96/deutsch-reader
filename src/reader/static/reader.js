@@ -10,7 +10,7 @@ var Reader = (function () {
   var pages = [], starts = [], page = 0, following = false, selected = 0;
   var api = { ready: false, page: function () { return page; }, pages: function () { return pages.length; },
               first: function () { return first(page); }, pageOf: pageOf, turnTo: turnTo,
-              show: function (n) { turnTo(pageOf(n)); }, check: check };
+              show: function (n) { turnTo(pageOf(n)); }, check: check, checkTranslation: checkTranslation };
 
   function $(id) { return document.getElementById(id); }
   function each(list, f) { for (var i = 0; i < list.length; i++) f(list[i], i); }
@@ -242,6 +242,18 @@ var Reader = (function () {
     ]);
   }
 
+  /* Готовый перевод появляется на той же странице книги. */
+  function checkTranslation() {
+    request('GET', '/books/' + book + '/translation/state', null, function (status, x) {
+      var state = null;
+      try { state = JSON.parse(x.responseText).state; } catch (e) { /* нет связи, следующая проверка через 10 секунд */ }
+      if (status === 200 && (state === 'готов' || state === 'ошибка') && !pending && !sending) {
+        history.replaceState(null, '', location.pathname + '#s' + first(page));
+        location.reload();
+      } else setTimeout(checkTranslation, 10000);
+    });
+  }
+
   /* ---------------------------------------------------------------- пары */
 
   function pairOf(n) {
@@ -315,9 +327,9 @@ var Reader = (function () {
   }
 
   function openSheet(parts, near) {
-    var sheet = $('sheet'), box = frame.getBoundingClientRect(), at = near && near.getClientRects()[0];
-    sheet.innerHTML = '';
-    each(parts, function (el) { sheet.appendChild(el); });
+    var sheet = $('sheet'), content = $('sheet-body'), box = frame.getBoundingClientRect(), at = near && near.getClientRects()[0];
+    content.innerHTML = '';
+    each(parts, function (el) { content.appendChild(el); });
     /* Панель не закрывает отмеченное предложение: в нижней половине экрана она открывается сверху. */
     sheet.className = 'sheet' + (at && at.top > box.top + box.height / 2 ? ' above' : '');
     setHidden($('view'), true);
@@ -346,6 +358,7 @@ var Reader = (function () {
   $('prev').onclick = function () { turn(-1); };
   $('next').onclick = function () { turn(1); };
   $('look').onclick = function () { lookPanel($('view').hasAttribute('hidden')); };
+  $('sheet-close').onclick = unmark;
   $('view-done').onclick = function () { lookPanel(false); };
   each(document.querySelectorAll('[data-view]'), function (el) {
     el.value = View.values[el.getAttribute('data-view')];
@@ -403,7 +416,10 @@ var Reader = (function () {
   document.addEventListener('click', function (e) {
     var el = e.target;
     while (el && el.tagName !== 'A') el = el.parentNode;
-    if (el && el.href && !e.ctrlKey && !e.metaKey) { e.preventDefault(); go(el.href); }
+    if (!el || !el.href || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    /* Крестик в оглавлении возвращает на ту же страницу книги. */
+    go(/\/contents$/.test(el.href) ? el.href + '?chapter=' + chapter + '&sentence=' + first(page) : el.href);
   });
 
   /* ---------------------------------------------------------------- открытие */
@@ -446,5 +462,6 @@ var Reader = (function () {
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relayout);
   whenFontsReady(open);
+  if ($('translation') && !$('translation').querySelector('a')) setTimeout(checkTranslation, 10000);
   return api;
 })();

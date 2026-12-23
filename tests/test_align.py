@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from reader import align, db, library
@@ -191,3 +193,22 @@ def test_downloaded_model_needs_no_network(monkeypatch, tmp_path):
     (model / "blobs").mkdir()
     (model / "blobs/x.incomplete").touch()
     assert not align.model_downloaded()
+
+
+class Overlap(FakeEngine):
+    """Сходство: доля общих номеров в текстах."""
+
+    def similarities(self, pairs):
+        words = [[set(re.findall(r"\d+", t)) for t in p] for p in pairs]
+        return [len(a & b) / max(len(a | b), 1) for a, b in words]
+
+
+def test_end_of_foreword_is_cut_from_first_pair():
+    de, ru = ["1.", "2.", "3."], ["70.", "71.", "72.", "1.", "2.", "3.", "80."]
+    drafts = make_pairs(de, ru, Overlap(beads=[([], [0]), ([0], [1, 2, 3]), ([1], [4]), ([2], [5, 6])]))
+    assert [(d.ru_from, d.ru_to, d.state) for d in drafts] == [(4, 4, "точная"), (5, 5, "точная"), (6, 6, "точная")]
+
+
+def test_first_pair_keeps_second_sentence():
+    drafts = make_pairs(["1 2.", "3."], ["1.", "2.", "3."], Overlap(beads=[([0], [0, 1]), ([1], [2])]))
+    assert (drafts[0].ru_from, drafts[0].ru_to) == (1, 2)

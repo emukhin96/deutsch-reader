@@ -9,7 +9,7 @@ STAGE_1 = {f"S{n}" for n in [*range(1, 37), 42, 43, *range(80, 99)]}
 def test_every_stage_1_state_has_a_test():
     table = (HERE.parent / "docs/system/states.md").read_text(encoding="utf-8")
     rows = STAGE_1 & set(re.findall(r"^\| (S\d+) ", table, re.M))  # в нумерации есть пропуски
-    assert len(rows) == 50
+    assert len(rows) == 52
     names = set()
     for file in HERE.rglob("test_*.py"):
         for name, param in re.findall(r"^\s*def (test_\w+)|\bid=\"([^\"]+)\"", file.read_text(encoding="utf-8"), re.M):

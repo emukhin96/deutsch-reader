@@ -1,11 +1,16 @@
 {% extends "base.html" %}
 {% import "parts.html" as p %}
 {% block title %}{{ view.book.title }}{% endblock %}
-{% block body_class %} class="reading"{% endblock %}
+{% block body_class %} class="reading{% if not translation or translation.state != 'готов' %} single{% endif %}"{% endblock %}
 {% block body %}
-<header class="top"><a class="round" href="/" aria-label="Библиотека">{{ p.icon('back') }}</a><h1 id="title" lang="de">{{ view.book.title }}</h1><div id="offline" role="status" hidden>{{ p.icon('off') }}<span></span></div>
+<header class="top"><h1 id="title" lang="de">{{ view.book.title }}</h1><div id="offline" role="status" hidden>{{ p.icon('off') }}<span></span></div>
 <a class="round" href="/books/{{ view.book.id }}/contents" aria-label="Оглавление">{{ p.icon('list') }}</a>
-<button class="round" id="look" aria-label="Вид" aria-expanded="false">{{ p.icon('type') }}</button></header>
+<button class="round" id="look" aria-label="Вид" aria-expanded="false">{{ p.icon('type') }}</button>
+<a class="round close" href="/" aria-label="Закрыть книгу">{{ p.icon('close') }}</a></header>
+{% if translation and translation.state != 'готов' %}
+<p id="translation" role="status">{% if translation.state == 'ошибка' %}Русский перевод не подготовился. <a href="/books/{{ view.book.id }}/materials">Открыть материалы</a>
+{%- else %}Русский перевод готовится. Он появится сам.{% endif %}</p>
+{% endif %}
 <main id="frame" data-book="{{ view.book.id }}" data-chapter="{{ view.n }}" data-chapters="{{ view.total }}" data-last="{{ last }}"
  data-place="{{ place.sentence }}" data-place-chapter="{{ place.chapter }}" data-version="{{ place.version }}">
 <div id="clip"><div id="text">
@@ -21,8 +26,8 @@
 {% endfor %}
 </div></div></main>
 <div id="note" class="note" role="status" hidden><span></span><button id="undo" hidden>Отменить</button></div>
-<section id="sheet" class="sheet" hidden></section>
-<section id="view" class="sheet" aria-label="Вид" hidden>
+<section id="sheet" class="sheet" hidden><button class="round close" id="sheet-close" aria-label="Закрыть">{{ p.icon('close') }}</button><div id="sheet-body"></div></section>
+<section id="view" class="sheet" aria-label="Вид" hidden><button class="round close" id="view-done" aria-label="Закрыть">{{ p.icon('close') }}</button><h2>Вид</h2>
 {% for id, name, options in [
  ('bg', 'Фон', [('w', 'Белый'), ('s', 'Сепия'), ('g', 'Серый'), ('d', 'Тёмный')]),
  ('ff', 'Шрифт', [('literata', 'Literata'), ('ptserif', 'PT Serif'), ('golos', 'Golos Text')]),
@@ -32,7 +37,7 @@
  ('tr', 'Перевод', [('show', 'Показывать'), ('hide', 'Скрыть')])] if not (id == 'bg' and device.kind == 'kindle') %}
 <label>{{ name }}<select id="v-{{ id }}" data-view="{{ id }}">{% for v, t in options %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></label>
 {% endfor %}
-<button class="button main" id="view-done">Готово</button></section>
+</section>
 <footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
 <div id="return" class="pill" hidden><button class="button main" id="to-place"></button><button class="button" id="from-here">Читать отсюда</button></div>
 <button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>

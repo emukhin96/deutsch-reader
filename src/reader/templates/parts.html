@@ -1,10 +1,10 @@
 {% macro icon(name) %}
 {% set paths = {
- 'back': 'M15 5l-7 7 7 7', 'next': 'M9 5l7 7-7 7', 'type': 'M4 19L9.5 5 15 19M6 14h7M16 19l2.5-7 2.5 7M17 17h3',
+ 'close': 'M5 5l14 14M19 5L5 19', 'back': 'M15 5l-7 7 7 7', 'next': 'M9 5l7 7-7 7', 'type': 'M4 19L9.5 5 15 19M6 14h7M16 19l2.5-7 2.5 7M17 17h3',
  'list': 'M4 6h16M4 12h16M4 18h10', 'off': 'M4 4l16 16M5 12a10 10 0 014-2.4M19 12a10 10 0 00-6-2.8M9 16a4 4 0 016 0'} %}
 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="{{ paths[name] }}"/></svg>
 {%- endmacro %}
 {% macro top(title, back) %}
-<header class="top"><a class="round" href="{{ back }}" aria-label="Назад">{{ icon('back') }}</a><h1>{{ title }}</h1></header>
+<header class="top"><h1>{{ title }}</h1><a class="round close" href="{{ back }}" aria-label="Закрыть">{{ icon('close') }}</a></header>
 {% endmacro %}
 {% macro bar(percent) %}<progress max="100" value="{{ percent }}">{{ percent }} %</progress>{% endmacro %}

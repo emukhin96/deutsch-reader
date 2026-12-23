@@ -427,3 +427,67 @@ def test_slow_fonts_do_not_cut_lines(open_reader):
           const c = (q.top + q.bottom) / 2, h = q.height * .32; if (c > b.top && c < b.bottom && (c - h < b.top - 1 || c + h > b.bottom + 1)) cut++ })) }
       return cut }""")
     assert held and cut == 0, before
+
+
+@ALL
+@pytest.mark.parametrize("path, leads", [("/books/1/materials", "/"), ("/devices", "/"), ("/books/new", "/"), ("/books/1/contents", "/books/1/chapters/1"),
+                                         ("/pairs/3", "/books/1/chapters/1"), ("/books/1/translation", "/books/1/materials"), ("/books/1/chapters/1", "/")])
+def test_cross_closes_every_page(open_reader, kind, path, leads):
+    r = open_reader(kind).open()
+    r.page.goto(r.url + path)
+    cross = r.page.locator("header [aria-label^=Закрыть]")
+    box = cross.bounding_box()
+    assert box["x"] + box["width"] > r.page.locator("header.top").bounding_box()["x"] + r.page.locator("header.top").bounding_box()["width"] - 20
+    cross.click()
+    r.page.wait_for_url(lambda url: url.split("#")[0] == r.url + leads)
+
+
+@ALL
+def test_cross_closes_panels(open_reader, kind):
+    r = open_reader(kind).open()
+    r.tap(1)
+    r.page.click("#sheet [aria-label=Закрыть]")
+    assert not r.visible("#sheet") and r.page.locator(".sel").count() == 0
+    r.page.click("#look")
+    r.page.click("#view [aria-label=Закрыть]")
+    assert not r.visible("#view")
+
+
+def test_closing_contents_returns_to_open_page(open_reader):
+    r = open_reader().open("/books/1/chapters/2")
+    r.next()
+    n = r.first()
+    r.page.click("[aria-label=Оглавление]")
+    r.page.wait_for_url(re.compile("/contents"))
+    r.page.click("[aria-label=Закрыть]")
+    r.page.wait_for_url(re.compile("/chapters/2"))
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
+    assert r.first() == n
+
+
+def test_s7_translation_appears_without_reopening(open_reader, con, saved):
+    pairs = [tuple(p) for p in con.execute("select * from pair")]
+    con.execute("delete from pair")
+    con.execute("update material set state = 'готовится', progress = 40 where kind = 'ru'")
+    con.commit()
+    r = open_reader().open()
+    r.next()
+    n = r.first()
+    r.page.get_by_text("Русский перевод готовится. Он появится сам.").wait_for()
+    con.executemany(f"insert into pair values ({','.join('?' * len(pairs[0]))})", pairs)
+    con.execute("update material set state = 'готов' where kind = 'ru'")
+    con.commit()
+    with r.page.expect_navigation():
+        r.page.evaluate("Reader.checkTranslation()")
+    r.page.wait_for_function("() => window.Reader && Reader.ready")
+    assert r.page.locator(".ru").count() and not r.visible("#translation")
+    assert r.page.evaluate("n => Reader.pageOf(n) === Reader.page()", n)
+
+
+def test_s7_failed_translation(open_reader, con):
+    con.execute("delete from pair")
+    con.execute("update material set state = 'ошибка', error = 'x' where kind = 'ru'")
+    con.commit()
+    r = open_reader().open()
+    r.page.get_by_text("Русский перевод не подготовился.").wait_for()
+    assert r.page.locator("#translation a").get_attribute("href") == "/books/1/materials"

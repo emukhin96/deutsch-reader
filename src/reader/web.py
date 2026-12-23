@@ -254,14 +254,23 @@ def open_book(c: Context) -> Response:
 def chapter_page(c: Context) -> Response:
     view = library.chapter_view(c.con, c.args["book"], c.args["n"])
     last = c.con.execute("select max(n) from sentence where book_id = ?", (view.book["id"],)).fetchone()[0]
-    return c.page("read.html", view=view, place=places.open_place(c.con, view.book["id"]), last=last)
+    return c.page("read.html", view=view, place=places.open_place(c.con, view.book["id"]), last=last,
+                  translation=library.material(c.con, view.book["id"], "ru"))
 
 
 def contents_page(c: Context) -> Response:
     book = library.get_book(c.con, c.args["book"])
     if book["state"] == "недоступна":
         return go(f"/books/{book['id']}")
-    return c.page("contents.html", book=book, chapters=library.chapters(c.con, book["id"]), place=places.open_place(c.con, book["id"]))
+    at = [c.request.query_params.get(k, "") for k in ("chapter", "sentence")]
+    back = f"/books/{book['id']}" + ("/chapters/{}#s{}".format(*at) if all(v.isdecimal() for v in at) else "")
+    return c.page("contents.html", back=back, book=book, chapters=library.chapters(c.con, book["id"]), place=places.open_place(c.con, book["id"]))
+
+
+def translation_state(c: Context) -> Response:
+    library.get_book(c.con, c.args["book"])
+    row = library.material(c.con, c.args["book"], "ru")
+    return JSONResponse({"state": row["state"] if row else None})
 
 
 def save_place(c: Context) -> Response:
@@ -345,6 +354,7 @@ def create_app(con_factory: Callable[[], sqlite3.Connection], on_upload: Callabl
         route("/books/{book:int}/materials", materials_page),
         route("/books/{book:int}/translation", new_translation_page),
         route("/books/{book:int}/translation", new_translation, "POST"),
+        route("/books/{book:int}/translation/state", translation_state),
         route("/books/{book:int}/translation/delete", delete_translation_page),
         route("/books/{book:int}/translation/delete", delete_translation, "POST"),
         route("/books/{book:int}/delete", delete_book_page),

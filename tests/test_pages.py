@@ -91,6 +91,13 @@ def test_s4_open_before_ready(client, con, upload):
     assert "Файл повреждён." in page and "Повторить" in page
 
 
+def test_s8_both_texts_not_ready(client, upload):
+    upload()
+    upload("ru.epub", books.RU, to="/books/1/translation", lang="ru")
+    page = text(client.get("/books/1"))
+    assert "Готовим немецкий текст" in page and "перевод" not in page
+
+
 def test_s10_s15_s17_s19_s21_materials(client, con, upload, run):
     upload()
     upload("ru.epub", books.RU, "/books/1/translation", lang="ru")

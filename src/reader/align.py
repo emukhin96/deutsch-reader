@@ -128,11 +128,27 @@ def make_pairs(de: list[str], ru: list[str], engine: Engine) -> list[Draft]:
     drafts += [Draft(n + 1, n + 1, None, None, 0, "сомнительная") for n in range(expected, len(de))]
 
     found = [d for d in drafts if d.ru_from]
+    if found:
+        _cut_edge(found[0], de, ru, engine, first=True)
+        _cut_edge(found[-1], de, ru, engine, first=False)
     texts = [(" ".join(de[d.de_from - 1:d.de_to]), " ".join(ru[d.ru_from - 1:d.ru_to])) for d in found]
     for draft, score in zip(found, engine.similarities(texts) if texts else []):
         draft.score = score
         draft.state = "точная" if score >= SURE else "сомнительная"
     return drafts
+
+
+def _cut_edge(draft: Draft, de: list[str], ru: list[str], engine: Engine, first: bool) -> None:
+    """К первой паре прилипает конец предисловия, к последней начало послесловия. Без них сходство заметно выше."""
+    german = " ".join(de[draft.de_from - 1:draft.de_to])
+    spans = [(draft.ru_from, draft.ru_to)]
+    spans += [(n, draft.ru_to) if first else (draft.ru_from, n) for n in range(draft.ru_from, draft.ru_to + 1)][1 if first else 0:None if first else -1]
+    if len(spans) == 1:
+        return
+    scores = engine.similarities([(german, " ".join(ru[a - 1:b])) for a, b in spans])
+    best = max(range(len(scores)), key=scores.__getitem__)
+    if scores[best] > scores[0] + 0.1:
+        draft.ru_from, draft.ru_to = spans[best]
 
 
 # ---------------------------------------------------------------- правка читателем
