@@ -10,7 +10,7 @@ var Reader = (function () {
   var pages = [], starts = [], page = 0, following = false, selected = 0;
   var api = { ready: false, page: function () { return page; }, pages: function () { return pages.length; },
               first: function () { return first(page); }, pageOf: pageOf, turnTo: turnTo,
-              show: function (n) { turnTo(pageOf(n)); } };
+              show: function (n) { turnTo(pageOf(n)); }, check: check };
 
   function $(id) { return document.getElementById(id); }
   function each(list, f) { for (var i = 0; i < list.length; i++) f(list[i], i); }

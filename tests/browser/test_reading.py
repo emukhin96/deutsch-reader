@@ -186,6 +186,43 @@ def test_s82_s92_s94_offline_paging(open_reader, saved, kind):
     r.page.locator("#offline").wait_for(state="hidden")
 
 
+def test_s84_s86_s95_saved_place_is_not_sent_again(open_reader, saved):
+    r = open_reader().open()
+    r.next()
+    n = saved(r.first())
+    sent = []
+    r.page.on("request", lambda q: q.method == "POST" and sent.append(q.url))
+    with r.page.expect_response("**/ping"):
+        r.page.evaluate("Reader.check()")
+    r.page.wait_for_timeout(200)
+    assert sent == [] and saved() == n and not r.visible("#offline")
+
+
+def test_s89_back_while_waiting(open_reader, saved):
+    r = open_reader().open()
+    r.page.context.set_offline(True)
+    r.next(2)
+    n = r.first()
+    r.page.get_by_text("Место чтения сохранено").wait_for()
+    r.prev()
+    assert r.visible("#return")
+    r.page.context.set_offline(False)
+    assert saved(n) == n
+    r.page.click("#to-place")
+    assert r.first() == n
+
+
+def test_s93_still_offline(open_reader, saved):
+    r = open_reader().open()
+    r.page.context.set_offline(True)
+    r.next()
+    r.page.get_by_text("Место чтения сохранено").wait_for()
+    with r.page.expect_event("requestfailed"):
+        r.page.evaluate("Reader.check()")
+    assert r.visible("#offline") and "Место чтения сохранено" in r.page.locator("#offline").inner_text()
+    assert saved() == 1
+
+
 def test_s92_opened_chapter_survives_links_offline(open_reader):
     r = open_reader().open()
     r.page.context.set_offline(True)

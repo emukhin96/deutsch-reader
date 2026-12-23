@@ -38,4 +38,7 @@ packages = ["src/reader"]
 testpaths = ["tests"]
 markers = ["model: нужна модель LaBSE, запускается на Mac mini"]
 addopts = "-m 'not model'"
-filterwarnings = ["error::ResourceWarning"]
+filterwarnings = [
+    "error::ResourceWarning",
+    "ignore::bs4.XMLParsedAsHTMLWarning",  # EPUB с ошибками разметки читает только разбор HTML
+]
