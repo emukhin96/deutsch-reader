@@ -1,5 +1,7 @@
 {% extends "base.html" %}
+{% import "parts.html" as p %}
 {% block title %}{{ title }}{% endblock %}
 {% block body %}
-<main class="page pad"><h1>{{ title }}</h1><p>{{ text }}</p><a class="button main" href="/">Открыть библиотеку</a></main>
+<main class="page">{{ p.top(title, '/') }}
+<div class="pad"><p>{{ text }}</p><a class="button main" href="/">Открыть библиотеку</a></div></main>
 {% endblock %}
