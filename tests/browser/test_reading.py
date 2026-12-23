@@ -519,8 +519,7 @@ def test_cross_closes_every_page(open_reader, kind, path, leads):
     r = open_reader(kind).open()
     r.page.goto(r.url + path)
     cross = r.page.locator("header [aria-label^=Закрыть]")
-    box = cross.bounding_box()
-    assert box["x"] + box["width"] > r.page.locator("header.top").bounding_box()["x"] + r.page.locator("header.top").bounding_box()["width"] - 20
+    assert cross.evaluate("e => { const h = e.parentNode; return Math.abs(h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingRight) - e.getBoundingClientRect().right) < 1 && !e.nextElementSibling }")
     cross.click()
     r.page.wait_for_url(lambda url: url.split("#")[0] == r.url + leads)
 
@@ -722,3 +721,72 @@ def test_returning_to_sentence_does_not_shift_page(open_reader, long_book, kind)
     assert r.page.evaluate("Reader.page()") == 2
     assert r.page.evaluate("document.getElementById('clip').scrollTop + document.getElementById('frame').scrollTop") == 0
     assert r.page.evaluate(SPLIT_PAIRS) == []
+
+
+PAGES = ("/books/1/materials", "/books/1/contents", "/devices", "/books/new", "/pairs/1", "/books/1/delete", "/books/999")
+CENTER = "e => { const b = e.getBoundingClientRect(); return [(b.left + b.right) / 2, (b.top + b.bottom) / 2] }"
+TEXT = "e => { const g = document.createRange(); g.selectNodeContents(e); const b = g.getClientRects()[0]; return [b.left, b.right, (b.top + b.bottom) / 2] }"
+INK = "e => { const b = e.querySelector('path').getBoundingClientRect(), s = 1.3 * e.querySelector('svg').clientWidth / 24; return [b.left - s, b.right + s] }"
+
+
+@ALL
+@pytest.mark.parametrize("hide", [False, True])
+def test_edges_and_axes_match(open_reader, kind, hide):
+    r = open_reader(kind).open()
+    page = r.page
+    if hide:
+        page.click("#look")
+        page.select_option("#v-tr", "hide")
+        page.click("#view-done")
+    at = lambda selector, js: page.locator(selector).first.evaluate(js)
+    left, _, _ = at("#text h2", TEXT)
+    right = at("#text h2", "e => e.getBoundingClientRect().right")
+    axis = at(".top .close", CENTER)[0]
+    assert abs(at("#title", TEXT)[0] - left) < 1
+    assert abs(at(".top .close", INK)[1] - right) < 2
+    assert abs(at("#next", CENTER)[0] - axis) < 1
+    assert abs(at("#prev", CENTER)[0] - (left + right - axis)) < 1
+    page.click("#look")
+    assert abs(at("#view h2", TEXT)[0] - left) < 1 and abs(at("#view label", "e => e.getBoundingClientRect().left") - left) < 1
+    assert abs(at("#view .close", CENTER)[0] - axis) < 1 and abs(at("#view .close", CENTER)[1] - at("#view h2", TEXT)[2]) < 1.5
+    page.click("#view-done")
+    r.tap(3)
+    assert abs(at("#sheet p", TEXT)[0] - left) < 1
+    assert abs(at("#sheet .close", CENTER)[0] - axis) < 1 and abs(at("#sheet .close", CENTER)[1] - at("#sheet p", TEXT)[2]) < 1.5
+    for path in PAGES:
+        page.goto(r.url + path)
+        title, cross = at(".top h1", TEXT), at(".top .close", INK)
+        assert abs(at(".top .close", CENTER)[1] - title[2]) < 1.5, path
+        for box in page.locator(".row > :first-child, .row > .button, .pad > *, form > *").evaluate_all("es => es.map(e => { const b = e.getBoundingClientRect(); return [b.left, b.right] })"):
+            assert box[0] > title[0] - 1 and box[1] < cross[1] + 2, path
+        for line in page.locator(".row + .row").evaluate_all("es => es.map(e => { const s = getComputedStyle(e, '::before'), b = e.getBoundingClientRect(); return [b.left + parseFloat(s.left), b.right - parseFloat(s.right)] })"):
+            assert abs(line[0] - title[0]) < 1 and abs(line[1] - cross[1]) < 2, path
+
+
+@ALL
+def test_bottom_group_is_centered(open_reader, con, book, kind):
+    r = open_reader(kind).open()
+    middle = r.page.viewport_size["width"] / 2
+    assert abs(r.page.locator("#where").evaluate(CENTER)[0] - middle) < 1
+    r.tap(1)
+    assert abs(r.page.locator("#pair").evaluate(CENTER)[0] - middle) < 1
+    r.tap(3)
+    assert abs(r.page.locator("#pair").evaluate(CENTER)[0] - middle) < 1
+    put_place(con, book, 4)
+    r.open("/books/1/chapters/2#jump")
+    assert abs(r.page.locator("#return").evaluate(CENTER)[0] - middle) < 1
+    # Кнопки в одну строку, крестик группы не касается стрелки.
+    assert r.page.locator("#return .button").evaluate_all("es => es.every(e => { const g = document.createRange(); g.selectNodeContents(e); return g.getBoundingClientRect().height < 25 })")
+    group, arrow = r.page.locator("#return").bounding_box(), r.page.locator("#next").bounding_box()
+    assert group["x"] + group["width"] <= arrow["x"]
+
+
+@ALL
+def test_every_page_has_one_heading(open_reader, kind):
+    r = open_reader(kind).open()
+    looks = set()
+    for path in PAGES + ("/",):
+        r.page.goto(r.url + path)
+        looks.add(r.page.locator("h1").evaluate("e => { const s = getComputedStyle(e), b = e.getBoundingClientRect(); return [s.fontFamily, s.fontSize, s.fontWeight, b.left, b.top].join() }"))
+        assert r.page.locator(".top .close").count() == (path != "/"), path
+    assert len(looks) == 1, looks

@@ -204,6 +204,7 @@ var Reader = (function () {
     setHidden($('pair-fix'), !pair);
     setHidden($('pair-here'), following);
     setHidden($('pair-close'), !$('sheet').hasAttribute('hidden'));  /* у открытой панели свой крестик */
+    $('pair').className = 'pill' + ($('sheet').hasAttribute('hidden') ? '' : ' bare');
     setHidden($('pair'), !marked);
     setHidden($('return'), !question);
     setHidden($('where'), marked || question);
