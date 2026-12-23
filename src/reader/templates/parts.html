@@ -7,4 +7,5 @@
 {% macro top(title, back) %}
 <header class="top"><h1>{{ title }}</h1><a class="round close" href="{{ back }}" aria-label="Закрыть">{{ icon('close') }}</a></header>
 {% endmacro %}
+{% macro count(n, one, few, many) %}{{ n }} {{ one if n % 10 == 1 and n % 100 != 11 else few if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else many }}{% endmacro %}
 {% macro bar(percent) %}<progress max="100" value="{{ percent }}">{{ percent }} %</progress>{% endmacro %}

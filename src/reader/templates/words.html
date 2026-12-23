@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}Словарик{% endblock %}
+{% block body %}
+<main class="page">{{ p.top('Словарик', '/') }}
+{% if problem %}<p class="pad error" role="alert">{{ problem }}</p>{% endif %}
+<nav class="tabs" aria-label="Источник записей">
+{% for value, name in [(None, 'Все'), ('book', 'Книги'), ('film', 'Фильмы')] %}
+<a href="/words{% if value %}?origin={{ value }}{% endif %}"{% if value == origin %} aria-current="page"{% endif %}>{{ name }}</a>
+{% endfor %}
+{% if rows and device.kind != 'kindle' %}<a class="button small" href="/words/anki" download>В Anki</a>{% endif %}
+</nav>
+{% for e in rows %}
+<a class="row link" href="/words/{{ e.id }}"><div><b lang="de">{{ e.de }}</b>
+<span>{{ e.ru or 'Перевод появится позже' }}</span>
+<small>{{ 'Фильм: ' if e.origin == 'film' and e.source }}{{ e.source }}{{ '. Книга удалена' if e.origin == 'book' and not e.book_id }}</small></div></a>
+{% else %}
+<p class="pad">{{ 'Фраз из фильмов пока нет.' if origin == 'film' else 'Откройте книгу, отметьте предложение и нажмите в нём на слово.' }}</p>
+{% endfor %}
+{% if page > 1 or more %}<div class="pad pages">
+{% set link = '/words?' ~ ('origin=' ~ origin ~ '&' if origin else '') ~ 'page=' %}
+{% if page > 1 %}<a class="button" href="{{ link }}{{ page - 1 }}">Новее</a>{% endif %}
+{% if more %}<a class="button" href="{{ link }}{{ page + 1 }}">Раньше</a>{% endif %}</div>{% endif %}
+</main>
+{% endblock %}

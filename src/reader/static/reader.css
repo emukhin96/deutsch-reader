@@ -116,3 +116,34 @@ progress::-moz-progress-bar{background:var(--ink)}
 select{display:block;width:100%;min-height:44px;padding:0 8px;border:1.5px solid var(--field);border-radius:8px;background:var(--bg)}
 .note{position:absolute;left:12px;right:12px;bottom:calc(72px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:4px 14px;border-radius:10px;background:var(--ink);color:var(--bg)}
 .note button{min-height:44px;border:0;background:none;color:inherit;font-weight:600}
+
+/* ---------------------------------------------------------------- слова, разбор, закладки. word фон отмеченного слова */
+:root{--word:var(--y)}
+:root[data-bg=d]{--word:#55651c}
+.kindle:root{--word:#aaa}
+#marks .word{background:var(--word)}
+.sheet h3{font:600 14px/1.4 "Golos Text",sans-serif;margin:0;color:var(--mut)}
+#sheet-body>h3+*{margin-top:2px}
+#sheet-body .strong{font-weight:600}
+#sheet-body .again{margin-top:20px}
+.sheet.full{max-height:85%}
+.kindle .sheet.full{top:calc(68px + env(safe-area-inset-top));max-height:none}
+.sheet label input{margin-top:4px}
+.pair-of{display:flex;flex-wrap:wrap;gap:8px}
+.pair-of .button{flex:1 1 130px;width:auto}
+.stack{display:flex;flex-wrap:wrap;gap:8px;margin-right:52px}
+.stack .button{flex:1 1 200px;width:auto}
+.kindle .stack{margin-right:60px}
+.tabs{display:flex;align-items:center;gap:4px;padding:4px 8px 8px}
+.tabs a:not(.button){min-height:44px;padding:0 12px;display:flex;align-items:center;border-radius:10px;text-decoration:none}
+.tabs [aria-current]{background:var(--sel);font-weight:600}
+.tabs .button{margin-left:auto}
+.row span{display:block}
+.fields label,.sheet label{display:block;font-size:14px}
+textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border:1.5px solid var(--field);border-radius:8px;background:var(--bg);color:inherit;font:inherit;font-size:16px;resize:vertical}
+textarea:focus-visible{outline:3px solid var(--ru);outline-offset:2px}
+.pages{display:flex;gap:8px}
+.pages>*+*{margin-top:0}
+.mark{flex-wrap:wrap}
+.mark>a{flex:1 1 260px;min-width:0;text-decoration:none;overflow-wrap:break-word}
+.mark .acts{flex:none;display:flex;gap:8px}

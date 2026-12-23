@@ -18,7 +18,8 @@ from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse, R
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from reader import align, devices, library, places
+from reader import align, analysis, bookmarks, devices, library, places, words
+from reader import language as lang
 from reader.importer import Unreadable
 
 HERE = Path(__file__).parent
@@ -228,7 +229,7 @@ def retry(c: Context) -> Response:
 
 def delete_book_page(c: Context) -> Response:
     book = library.get_book(c.con, c.args["book"])
-    return c.page("confirm.html", title=f"Удалить «{book['title']}»?", text="Исчезнут немецкий текст, перевод и место чтения.",
+    return c.page("confirm.html", title=f"Удалить «{book['title']}»?", text="Исчезнут немецкий текст, перевод, закладки и место чтения. Слова останутся в словарике.",
                   action="Удалить книгу", back=f"/books/{book['id']}/materials")
 
 
@@ -240,7 +241,7 @@ def delete_book(c: Context) -> Response:
 def delete_translation_page(c: Context) -> Response:
     if not library.material(c.con, c.args["book"], "ru"):
         raise library.NotFound
-    return c.page("confirm.html", title="Удалить перевод?", text="Параллельный текст исчезнет. Немецкий текст останется.",
+    return c.page("confirm.html", title="Удалить перевод?", text="Параллельный текст и разборы исчезнут. Немецкий текст, закладки и словарик останутся.",
                   action="Удалить перевод", back=f"/books/{c.args['book']}/materials")
 
 
@@ -262,7 +263,9 @@ def open_book(c: Context) -> Response:
 def chapter_page(c: Context) -> Response:
     view = library.chapter_view(c.con, c.args["book"], c.args["n"])
     last = c.con.execute("select max(n) from sentence where book_id = ?", (view.book["id"],)).fetchone()[0]
-    return c.page("read.html", view=view, place=places.open_place(c.con, view.book["id"]), last=last,
+    mark = c.request.query_params.get("bookmark", "")
+    mark = c.con.execute("select * from bookmark where id = ? and book_id = ?", (int(mark), view.book["id"])).fetchone() if mark.isdecimal() else None
+    return c.page("read.html", mark=mark, view=view, place=places.open_place(c.con, view.book["id"]), last=last,
                   translation=library.material(c.con, view.book["id"], "ru"))
 
 
@@ -272,7 +275,8 @@ def contents_page(c: Context) -> Response:
         return go(f"/books/{book['id']}")
     at = [c.request.query_params.get(k, "") for k in ("chapter", "sentence")]
     back = f"/books/{book['id']}" + ("/chapters/{}#at-{}".format(*at) if all(v.isdecimal() for v in at) else "")
-    return c.page("contents.html", back=back, book=book, chapters=library.chapters(c.con, book["id"]), place=places.open_place(c.con, book["id"]))
+    return c.page("contents.html", back=back, book=book, chapters=library.chapters(c.con, book["id"]),
+                  marks=len(bookmarks.listing(c.con, book["id"])), place=places.open_place(c.con, book["id"]))
 
 
 def translation_state(c: Context) -> Response:
@@ -315,6 +319,133 @@ def move_boundary(c: Context) -> Response:
     return go(_back_to_text(c, align.get_pair(c.con, c.args["id"])))
 
 
+# ---------------------------------------------------------------- слова и разбор на странице чтения
+
+def _json(c: Context, **kinds: type) -> dict | None:
+    """Поля JSON нужных типов. None: запрос составлен неверно."""
+    data = c.form if isinstance(c.form, dict) else {}
+    return data if all(type(data.get(k)) is kind for k, kind in kinds.items()) else None
+
+
+BAD = {"error": "Запрос составлен неверно."}
+
+
+def _lookup_json(c: Context, row: sqlite3.Row) -> Response:
+    entry = words.find(c.con, row["book_id"], row["sentence_n"], row["text"])
+    return JSONResponse({**{k: row[k] for k in ("state", "headword", "here", "meaning", "note")}, "entry": entry["id"] if entry else None})
+
+
+def look_up(c: Context) -> Response:
+    data = _json(c, text=str)
+    text = data["text"].strip() if data else ""
+    if not 0 < len(text) <= words.LONGEST:
+        return JSONResponse(BAD, 400)
+    return _lookup_json(c, lang.look_up(c.con, c.request.app.state.language, c.args["book"], c.args["n"], text))
+
+
+def lookup_state(c: Context) -> Response:
+    row = lang.find_lookup(c.con, c.args["book"], c.args["n"], c.request.query_params.get("text", ""))
+    return _lookup_json(c, row) if row else JSONResponse({"state": "ошибка", "entry": None})
+
+
+def _analysis_json(row: sqlite3.Row | None) -> Response:
+    if not row:
+        return JSONResponse({"state": "ошибка"})
+    return JSONResponse({**{k: row[k] for k in ("state", "literal", "word_order", "differences")}, "idioms": json.loads(row["idioms"])})
+
+
+def analyse(c: Context) -> Response:
+    data = _json(c)
+    return _analysis_json(analysis.request(c.con, c.request.app.state.language, c.args["book"], c.args["n"], bool(data and data.get("again"))))
+
+
+def analysis_state(c: Context) -> Response:
+    return _analysis_json(analysis.get(c.con, c.args["book"], c.args["n"]))
+
+
+# ---------------------------------------------------------------- словарик
+
+def new_entry(c: Context) -> Response:
+    data = _json(c, book=int, sentence=int, text=str)
+    if data is None:
+        return JSONResponse(BAD, 400)
+    more = {k: data[k] for k in ("ru", "note", "example", "source") if isinstance(data.get(k), str)}
+    try:
+        row, created = words.save(c.con, c.request.app.state.language, data["book"], data["sentence"], data["text"], bool(data.get("whole")), **more)
+    except words.BadEntry as error:
+        return JSONResponse({"error": str(error)}, 400)
+    return JSONResponse({"id": row["id"], "state": row["state"]}, 201 if created else 200)
+
+
+def words_page(c: Context) -> Response:
+    problem = words.read_films(c.con)
+    query = c.request.query_params
+    origin = query.get("origin") if query.get("origin") in ("book", "film") else None
+    page = int(query["page"]) if query.get("page", "").isdecimal() and 0 < len(query["page"]) < 7 else 1
+    rows, more = words.listing(c.con, origin, max(page, 1))
+    return c.page("words.html", rows=rows, more=more, page=max(page, 1), origin=origin, problem=problem)
+
+
+def word_page(c: Context, status: int = 200, error: str | None = None, typed=None) -> Response:
+    row = words.get(c.con, c.args["id"])
+    return c.page("word.html", status, entry=row, typed=typed or row, error=error)
+
+
+def edit_word(c: Context) -> Response:
+    typed = {k: str(c.form.get(k, "")) for k in ("de", "ru", "example")}
+    try:
+        words.edit(c.con, c.args["id"], **typed)
+    except words.BadEntry as error:
+        return word_page(c, 400, str(error), typed)
+    return go("/words")
+
+
+def delete_word_page(c: Context) -> Response:
+    row = words.get(c.con, c.args["id"])
+    film = " и не вернётся из плеера фильмов" if row["origin"] == "film" else ""
+    return c.page("confirm.html", title=f"Удалить «{row['de']}»?", text=f"Запись исчезнет из словарика{film}.",
+                  action="Удалить запись", back=f"/words/{row['id']}")
+
+
+def delete_word(c: Context) -> Response:
+    words.delete(c.con, c.args["id"])
+    return go("/words")
+
+
+def anki(c: Context) -> Response:
+    return Response(words.anki(c.con), media_type="text/plain; charset=utf-8",
+                    headers={"Content-Disposition": 'attachment; filename="deutsch-anki.txt"'})
+
+
+# ---------------------------------------------------------------- закладки
+
+def new_bookmark(c: Context) -> Response:
+    data = _json(c, **{"book": int, "from": int, "to": int})
+    if data is None:
+        return JSONResponse(BAD, 400)
+    row, created = bookmarks.save(c.con, data["book"], data["from"], data["to"])
+    return JSONResponse({"id": row["id"], "state": row["state"]}, 201 if created else 200)
+
+
+def bookmarks_page(c: Context) -> Response:
+    book = library.get_book(c.con, c.args["book"])
+    rows = bookmarks.listing(c.con, book["id"])
+    return c.page("bookmarks.html", book=book, groups=[("Повторить", [r for r in rows if r["state"] == bookmarks.REPEAT]),
+                                                       ("Освоены", [r for r in rows if r["state"] == bookmarks.LEARNED])])
+
+
+def move_bookmark(c: Context) -> Response:
+    row = bookmarks.get(c.con, c.args["id"])
+    bookmarks.move(c.con, row["id"], bookmarks.LEARNED if c.form.get("learned") else bookmarks.REPEAT)
+    return go(f"/books/{row['book_id']}/bookmarks")
+
+
+def delete_bookmark(c: Context) -> Response:
+    row = bookmarks.get(c.con, c.args["id"])
+    bookmarks.delete(c.con, row["id"])
+    return go(f"/books/{row['book_id']}/bookmarks")
+
+
 # ---------------------------------------------------------------- приложение
 
 async def ping(request: Request) -> Response:
@@ -339,7 +470,8 @@ class Headers:
         await self.app(scope, receive, add if scope["type"] == "http" else send)
 
 
-def create_app(con_factory: Callable[[], sqlite3.Connection], on_upload: Callable[[], None] = lambda: None) -> Starlette:
+def create_app(con_factory: Callable[[], sqlite3.Connection], on_upload: Callable[[], None] = lambda: None,
+               language: lang.Language | None = None) -> Starlette:
     app = Starlette(routes=[
         route("/login", login_page, public=True),
         route("/login", login, "POST", public=True),
@@ -365,8 +497,24 @@ def create_app(con_factory: Callable[[], sqlite3.Connection], on_upload: Callabl
         route("/materials/{id:int}/retry", retry, "POST"),
         route("/pairs/{id:int}", pair_page),
         route("/pairs/{id:int}/boundary", move_boundary, "POST"),
+        route("/books/{book:int}/sentences/{n:int}/lookup", look_up, "POST"),
+        route("/books/{book:int}/sentences/{n:int}/lookup", lookup_state),
+        route("/books/{book:int}/sentences/{n:int}/analysis", analyse, "POST"),
+        route("/books/{book:int}/sentences/{n:int}/analysis", analysis_state),
+        route("/words", words_page),
+        route("/words", new_entry, "POST"),
+        route("/words/anki", anki),
+        route("/words/{id:int}", word_page),
+        route("/words/{id:int}", edit_word, "POST"),
+        route("/words/{id:int}/delete", delete_word_page),
+        route("/words/{id:int}/delete", delete_word, "POST"),
+        route("/books/{book:int}/bookmarks", bookmarks_page),
+        route("/bookmarks", new_bookmark, "POST"),
+        route("/bookmarks/{id:int}", move_bookmark, "POST"),
+        route("/bookmarks/{id:int}/delete", delete_bookmark, "POST"),
         Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
     ])
     app.add_middleware(Headers)
     app.state.con_factory, app.state.on_upload = con_factory, on_upload
+    app.state.language = language or lang.Language(con_factory, lang.ClaudeModel())
     return app

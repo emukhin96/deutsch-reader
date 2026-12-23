@@ -6,6 +6,8 @@
 {% if place.sentence > 1 %}
 <a class="row link" href="/books/{{ book.id }}"><div><b>К месту чтения</b><small>Глава {{ place.chapter }}</small></div></a>
 {% endif %}
+{% if marks %}<a class="row link" href="/books/{{ book.id }}/bookmarks"><div><b>Закладки</b><small>{{ marks }}</small></div></a>{% endif +%}
+<a class="row link" href="/words"><div><b>Словарик</b></div></a>
 {% for c in chapters %}
 <a class="row link" href="/books/{{ book.id }}/chapters/{{ c.n }}#jump"{% if c.n == place.chapter %} aria-current="true"{% endif %}><div><b lang="de">{{ c.title or 'Глава %d' % c.n }}</b>
 {% if c.n == place.chapter %}<small>Место чтения</small>{% endif %}</div></a>

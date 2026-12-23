@@ -12,7 +12,7 @@
 {%- else %}Русский перевод готовится. Он появится сам.{% endif %}</p>
 {% endif %}
 <main id="frame" data-book="{{ view.book.id }}" data-chapter="{{ view.n }}" data-chapters="{{ view.total }}" data-last="{{ last }}"
- data-place="{{ place.sentence }}" data-place-chapter="{{ place.chapter }}" data-version="{{ place.version }}">
+ data-place="{{ place.sentence }}" data-place-chapter="{{ place.chapter }}" data-version="{{ place.version }}"{% if mark %} data-mark="{{ mark.id }}" data-mark-from="{{ mark.de_from }}" data-mark-to="{{ mark.de_to }}" data-mark-learned="{{ 1 if mark.state == 'освоена' else 0 }}"{% endif %}>
 <div id="clip"><div id="text"><div id="marks" aria-hidden="true"></div>
 {% if view.title %}<h2 lang="de">{{ view.title }}</h2>{% endif %}
 {% for par in view.paragraphs %}
@@ -37,9 +37,14 @@
 <label>{{ name }}<select id="v-{{ id }}" data-view="{{ id }}">{% for v, t in options %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></label>
 {% endfor %}
 </section>
+<section id="more" class="sheet" aria-label="Действия с предложением" hidden><button class="round close" id="more-close" aria-label="Закрыть">{{ p.icon('close') }}</button>
+<div class="stack"><button class="button" id="mark-save">Сохранить закладку</button><button class="button" id="mark-passage">Отметить отрывок</button>
+<button class="button" id="pair-here">Читать отсюда</button><a class="button" id="pair-fix">Исправить пару</a></div></section>
 <footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
 <div id="return" class="pill" hidden><button class="button main" id="to-place">К месту чтения</button><button class="button" id="from-here">Читать отсюда</button><button class="round close" id="return-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
-<div id="pair" class="pill" hidden><button class="button" id="pair-here">Читать отсюда</button><a class="button" id="pair-fix">Исправить пару</a><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="pair" class="pill" hidden><button class="button" id="pair-analysis">Разбор</button><button class="button" id="pair-save">Сохранить</button><button class="button" id="pair-more">Ещё</button><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="passage" class="pill" hidden><button class="button main" id="passage-main"></button><button class="button" id="passage-second"></button><button class="round close" id="passage-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
 <button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>
 <script src="{{ static('reader.js') }}"></script>
+<script src="{{ static('words.js') }}"></script>
 {% endblock %}
