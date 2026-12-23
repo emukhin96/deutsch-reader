@@ -1,0 +1,44 @@
+[project]
+name = "deutsch-reader"
+version = "0.1.0"
+description = "Читалка немецких книг с параллельным русским текстом"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "beautifulsoup4>=4.12",
+    "jinja2>=3.1",
+    "lxml>=5",
+    "python-multipart>=0.0.18",
+    "starlette>=0.41",
+    "uvicorn>=0.32",
+]
+
+[project.optional-dependencies]
+# Сопоставление перевода на Mac mini. Ставит PyTorch, поэтому отделено от сервера.
+align = ["bertalign>=2.0.1"]
+
+[project.scripts]
+reader = "reader.cli:main"
+
+[dependency-groups]
+dev = [
+    "httpx2",
+    "playwright>=1.48",
+    "pytest>=8",
+    "pytest-xdist>=3.9.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/reader"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["model: нужна модель LaBSE, запускается на Mac mini"]
+addopts = "-m 'not model'"
+filterwarnings = [
+    "error::ResourceWarning",
+    "ignore::bs4.XMLParsedAsHTMLWarning",  # EPUB с ошибками разметки читает только разбор HTML
+]

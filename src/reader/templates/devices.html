@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}Устройства{% endblock %}
+{% block body %}
+<main class="page">{{ p.top('Устройства', '/') }}
+{% for d, seen in devices %}
+<div class="row"><div><b>{{ d.name }}</b><small>{{ seen }}</small></div><a class="button small" href="/devices/{{ d.id }}/delete">Отключить</a></div>
+{% endfor %}
+<p class="pad hint">Чтобы подключить ещё одно, откройте на нём этот же адрес. Код выдаёт команда <kbd>reader code</kbd> на Mac mini.</p>
+</main>
+{% endblock %}

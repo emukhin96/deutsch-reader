@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}{{ view.book.title }}{% endblock %}
+{% block body_class %} class="reading{% if not translation or translation.state != 'готов' %} single{% endif %}"{% endblock %}
+{% block body %}
+<header class="top"><h1 id="title" lang="de">{{ view.book.title }}</h1><div id="offline" role="status" hidden>{{ p.icon('off') }}<span></span></div>
+<a class="round" href="/books/{{ view.book.id }}/contents" aria-label="Оглавление">{{ p.icon('list') }}</a>
+<button class="round" id="look" aria-label="Вид" aria-expanded="false">{{ p.icon('type') }}</button>
+<a class="round close" href="/" aria-label="Закрыть книгу">{{ p.icon('close') }}</a></header>
+{% if translation and translation.state != 'готов' %}
+<p id="translation" role="status">{% if translation.state == 'ошибка' %}Русский перевод не подготовился. <a href="/books/{{ view.book.id }}/materials">Открыть материалы</a>
+{%- else %}Русский перевод готовится. Он появится сам.{% endif %}</p>
+{% endif %}
+<main id="frame" data-book="{{ view.book.id }}" data-chapter="{{ view.n }}" data-chapters="{{ view.total }}" data-last="{{ last }}"
+ data-place="{{ place.sentence }}" data-place-chapter="{{ place.chapter }}" data-version="{{ place.version }}">
+<div id="clip"><div id="text"><div id="marks" aria-hidden="true"></div>
+{% if view.title %}<h2 lang="de">{{ view.title }}</h2>{% endif %}
+{% for par in view.paragraphs %}
+<div class="par"><p class="de" lang="de">
+{%- for s in par.sentences %}<span id="s{{ s.n }}" data-s="{{ s.n }}">{{ s.text }}</span> {% endfor -%}
+</p>
+{% if par.pairs %}<p class="ru">
+{%- for q in par.pairs %}<span data-pair="{{ q.id }}" data-from="{{ q.de_from }}" data-to="{{ q.de_to }}"{% if not q.text %} class="missing"{% endif %}>{{ q.text or '' }}</span> {% endfor -%}
+</p>{% endif %}</div>
+{% endfor %}
+</div></div></main>
+<div id="note" class="note" role="status" hidden><span></span><button id="undo" hidden>Отменить</button></div>
+<section id="sheet" class="sheet" hidden><button class="round close" id="sheet-close" aria-label="Закрыть">{{ p.icon('close') }}</button><div id="sheet-body"></div></section>
+<section id="view" class="sheet" aria-label="Вид" hidden><button class="round close" id="view-done" aria-label="Закрыть">{{ p.icon('close') }}</button><h2>Вид</h2>
+{% for id, name, options in [
+ ('bg', 'Фон', [('w', 'Белый'), ('s', 'Сепия'), ('g', 'Серый'), ('d', 'Тёмный')]),
+ ('ff', 'Шрифт', [('literata', 'Literata'), ('ptserif', 'PT Serif'), ('golos', 'Golos Text')]),
+ ('fs', 'Размер букв', [('15', 'Мелкий'), ('17', 'Средний'), ('20', 'Крупный'), ('24', 'Очень крупный'), ('29', 'Самый крупный')]),
+ ('lh', 'Интервал', [('1.35', 'Плотный'), ('1.5', 'Обычный'), ('1.75', 'Свободный')]),
+ ('pd', 'Поля', [('10', 'Узкие'), ('16', 'Обычные'), ('28', 'Широкие')]),
+ ('tr', 'Перевод', [('show', 'Показывать'), ('hide', 'Скрыть')])] if not (id == 'bg' and device.kind == 'kindle') %}
+<label>{{ name }}<select id="v-{{ id }}" data-view="{{ id }}">{% for v, t in options %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select></label>
+{% endfor %}
+</section>
+<footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
+<div id="return" class="pill" hidden><button class="button main" id="to-place">К месту чтения</button><button class="button" id="from-here">Читать отсюда</button><button class="round close" id="return-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="pair" class="pill" hidden><button class="button" id="pair-here">Читать отсюда</button><a class="button" id="pair-fix">Исправить пару</a><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>
+<script src="{{ static('reader.js') }}"></script>
+{% endblock %}

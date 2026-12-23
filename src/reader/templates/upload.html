@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}{{ title }}{% endblock %}
+{% block body %}
+<main class="page">{{ p.top(title, back) }}
+<div class="pad">
+{% if duplicate %}
+<p>Этот файл уже загружен в книгу «{{ duplicate.title }}».</p>
+<a class="button main" href="/books/{{ duplicate.book_id }}">Открыть «{{ duplicate.title }}»</a>
+{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" enctype="multipart/form-data" action="{{ '/books' if title == 'Новая книга' else '' }}">
+<label for="file">{% if duplicate or error %}Выбрать другой файл{% else %}Файл EPUB или TXT, до 100 МБ{% endif %}</label>
+<input id="file" type="file" name="file" accept=".epub,.txt" required>
+<button class="button{% if not duplicate %} main{% endif %}">Загрузить</button>
+</form></div></main>
+{% endblock %}

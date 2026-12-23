@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="ru"{% if device and device.kind == 'kindle' %} class="kindle"{% endif %}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{% if refresh %}
+<meta http-equiv="refresh" content="{{ refresh }}">
+{% endif %}
+<title>{% block title %}Читалка{% endblock %}</title>
+<link rel="stylesheet" href="{{ static('reader.css') }}">
+<script src="{{ static('view.js') }}"></script>
+</head>
+<body{% block body_class %}{% endblock %}>
+{% block body %}{% endblock %}
+{% if device %}
+<script src="{{ static('places.js') }}"></script>
+{% endif %}
+</body>
+</html>
