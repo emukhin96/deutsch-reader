@@ -136,7 +136,7 @@ progress::-moz-progress-bar{background:var(--ink)}
 .sheet{position:absolute;z-index:1;left:0;right:0;bottom:calc(var(--bar) + env(safe-area-inset-bottom));max-height:70%;overflow:auto;padding:8px 0;background:var(--panel)}
 .sheet.above{bottom:auto;top:calc(var(--bar) + env(safe-area-inset-top))}
 .sheet-top{align-items:flex-start}
-.sheet-top h2{line-height:var(--tap)}
+.sheet-top h2{line-height:26px;padding:calc((var(--tap) - 26px) / 2) 0}
 #sheet-body{min-height:var(--tap);display:flex;flex-direction:column;justify-content:center}
 #sheet-body>*+*{margin-top:10px}
 #translation{flex:none;padding:6px var(--edge);font-size:14px;color:var(--mut)}
@@ -145,7 +145,10 @@ progress::-moz-progress-bar{background:var(--ink)}
 select{display:block;width:100%;min-height:44px;padding:0 30px 0 10.5px;border:1px solid var(--field);border-radius:10px;-webkit-appearance:none;appearance:none;
   background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 16px center/6px 6px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) right 10.5px center/6px 6px no-repeat,var(--bg)}
 .note{position:absolute;left:var(--edge);right:var(--edge);bottom:calc(var(--bar) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 14px;border-radius:10px;background:var(--ink);color:var(--bg)}
-.note button{min-height:44px;border:0;background:none;color:inherit;font-weight:600}
+.note.above{bottom:auto;top:calc(var(--bar) + 12px + env(safe-area-inset-top))}
+/* Сообщение не мешает нажимать на слова под ним. */
+.note{pointer-events:none}
+.note button{pointer-events:auto;min-height:44px;border:0;background:none;color:inherit;font-weight:600}
 
 /* ---------------------------------------------------------------- слова, разбор, закладки. word фон отмеченного слова */
 :root{--word:var(--y)}

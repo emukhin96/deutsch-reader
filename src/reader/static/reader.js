@@ -13,7 +13,7 @@ var Reader = (function () {
   var api = { ready: false, page: function () { return page; }, pages: function () { return pages.length; },
               first: function () { return first(page); }, pageOf: pageOf, turnTo: turnTo,
               show: function (n) { turnTo(pageOf(n)); }, check: check, checkTranslation: checkTranslation };
-  var hooks = api.hooks = {};  /* tap, closed, redraw, opened, online, offlineContents */
+  var hooks = api.hooks = {};  /* tap, choosing, closed, redraw, opened, online, offlineContents */
 
   function hook(name, a, b, c) { return hooks[name] ? hooks[name](a, b, c) : undefined; }
 
@@ -527,9 +527,11 @@ var Reader = (function () {
 
   function closeSheet() { setHidden($('sheet'), true); }
 
-  function note(words, undo) {
+  /* near: место в тексте, которое сообщение не должно закрыть. */
+  function note(words, undo, near) {
     clearTimeout(noteTimer);
     $('note').querySelector('span').textContent = words;
+    $('note').className = side(near).replace('sheet', 'note');
     setHidden($('undo'), !undo);
     $('undo').onclick = function () { setHidden($('note'), true); undo(); };
     setHidden($('note'), false);
@@ -578,11 +580,13 @@ var Reader = (function () {
 
   frame.onclick = function (e) {
     var el = e.target, box = frame.getBoundingClientRect(), x = (e.clientX - box.left) / box.width, n;
-    if (kindle && (x < 0.15 || x > 0.85)) return turn(x < 0.5 ? -1 : 1);
     if (window.getSelection && String(window.getSelection())) return;
     while (el && el !== frame && !el.hasAttribute('data-s') && !el.hasAttribute('data-pair')) el = el.parentNode;
+    /* Край листает, но слово отмеченного предложения у края тоже можно открыть. */
+    if (kindle && !hook('choosing') && !(el && el !== frame && el.hasAttribute('data-s') && el.classList.contains('sel')) &&
+        (x < 0.15 || x > 0.85)) return turn(x < 0.5 ? -1 : 1);
     n = el && el !== frame ? +(el.getAttribute('data-s') || el.getAttribute('data-from')) : 0;
-    if (n && hook('tap', el, e.clientX, e.clientY)) return;
+    if ((n || hook('choosing')) && hook('tap', n ? el : null, e.clientX, e.clientY)) return;
     if (!n || n === selected) unmark(); else select(n);
   };
 
@@ -594,6 +598,7 @@ var Reader = (function () {
     if (!touch) return;
     var dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y;
     touch = null;
+    if (hook('choosing')) return;  /* случайное движение пальца не теряет фразу, листают стрелки */
     if (Math.abs(dx) > 40 && Math.abs(dx) > 2 * Math.abs(dy)) { e.preventDefault(); turn(dx < 0 ? 1 : -1); }
   });
 

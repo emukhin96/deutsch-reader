@@ -85,15 +85,113 @@ def test_s60_saved_before_answer(open_reader, con, model):
     assert entries(con)[0]["state"] == "сохранена"
 
 
-@ALL
-def test_s60_phrase_from_first_to_last_word(open_reader, con, kind):
-    r = open_reader(kind).open()
-    word(r, 2, "Traum")
+def collect(r, n, first, *more):
+    word(r, n, first)
     sheet(r).get_by_role("button", name="Выбрать фразу").click()
-    press(r, 2, "war")
+    for text in more:
+        press(r, n, text)
+
+
+def chosen(r):
+    """Слова, которые попадут в перевод: их показывает заливка."""
+    return r.page.evaluate("""() => { const s = document.querySelector('.de .sel').parentNode, bars = [...document.querySelectorAll('#marks .word')].map(b => b.getBoundingClientRect()), out = [];
+      for (const el of s.querySelectorAll('.sel')) for (const m of el.firstChild.data.matchAll(/[\\wäöüßÄÖÜ]+/g)) {
+        const g = document.createRange(); g.setStart(el.firstChild, m.index); g.setEnd(el.firstChild, m.index + m[0].length); const q = g.getClientRects()[0], x = (q.left + q.right) / 2, y = (q.top + q.bottom) / 2;
+        if (bars.some(b => x > b.left && x < b.right && y > b.top && y < b.bottom)) out.push(m[0]); }
+      return out.join(' ') }""")
+
+
+def translate(r):
+    r.page.locator("#passage").get_by_role("button", name="Перевести").click()
+    sheet(r).get_by_role("button", name="Сохранить").wait_for()
+
+
+@ALL
+def test_s60_s183_s184_s187_s191_s193_phrase_of_many_words(open_reader, con, kind):
+    r = open_reader(kind).open()
+    collect(r, 3, "Als", "Gregor", "Samsa", "eines", "Morgens")
+    assert chosen(r) == "Als Gregor Samsa eines Morgens" and not r.visible("#sheet")
+    translate(r)
+    assert not r.visible("#passage")
     sheet(r).get_by_role("button", name="Сохранить").click()
     note(r, "Сохранено в словарик")
-    assert (entries(con)[0]["met"], entries(con)[0]["kind"]) == ("war kein Traum", "фраза")
+    assert (entries(con)[0]["met"], entries(con)[0]["kind"]) == ("Als Gregor Samsa eines Morgens", "фраза")
+
+
+def test_s184_phrase_grows_both_ways_without_requests(open_reader, model, con):
+    r = open_reader().open()
+    collect(r, 3, "Samsa", "Morgens", "Als")
+    assert chosen(r) == "Als Gregor Samsa eines Morgens"
+    assert con.execute("select count(*) from lookup").fetchone()[0] == 1, "перевод запрошен до кнопки"
+
+
+def test_s185_words_are_taken_back(open_reader):
+    r = open_reader().open()
+    collect(r, 3, "Als", "Morgens")
+    for text, left in (("Morgens", "Als Gregor Samsa eines"), ("Als", "Gregor Samsa eines"), ("Samsa", "Gregor Samsa"), ("Gregor", "Samsa"), ("Samsa", "Samsa")):
+        r.page.wait_for_timeout(550)
+        press(r, 3, text)
+        assert chosen(r) == left
+
+
+def test_s185_double_tap_keeps_the_word(open_reader):
+    r = open_reader().open()
+    collect(r, 3, "Als", "Gregor", "Gregor")
+    assert chosen(r) == "Als Gregor"
+
+
+@ALL
+def test_s186_tap_outside_keeps_the_phrase(open_reader, kind):
+    r = open_reader(kind).open()
+    collect(r, 3, "Als", "Gregor", "Samsa")
+    r.page.locator("#s2").click()
+    note(r, "внутри одного предложения")
+    assert chosen(r) == "Als Gregor Samsa" and r.visible("#passage")
+    box = r.page.locator("#frame").bounding_box()
+    r.page.mouse.click(box["x"] + 3, box["y"] + box["height"] - 3)  # пустое место у края, на Kindle оно листает
+    assert chosen(r) == "Als Gregor Samsa" and r.page.evaluate("Reader.page()") == 0
+
+
+@ALL
+def test_s188_s189_s192_translated_phrase_can_change(open_reader, kind):
+    r = open_reader(kind).open()
+    collect(r, 3, "Als", "Gregor")
+    translate(r)
+    press(r, 3, "Samsa")
+    assert chosen(r) == "Als Gregor Samsa" and not r.visible("#sheet")
+    translate(r)
+    press(r, 3, "Als")
+    assert chosen(r) == "Gregor Samsa" and not r.visible("#sheet")
+    translate(r)
+    sheet(r).get_by_role("button", name="Изменить фразу").click()
+    assert chosen(r) == "Gregor Samsa" and r.visible("#passage")
+
+
+def test_s190_s194_phrase_is_left(open_reader):
+    r = open_reader().open()
+    collect(r, 3, "Als", "Gregor")
+    r.page.click("#passage-close")
+    assert r.page.locator("#marks i").count() == 0 and not r.visible("#passage")
+    collect(r, 3, "Als", "Gregor")
+    translate(r)
+    r.page.locator("#s2").click()
+    assert r.page.locator("#s2.sel").count() == 1 and r.page.locator("#marks .word").count() == 0
+    collect(r, 3, "Als", "Gregor")
+    r.page.click("#next")
+    assert r.page.locator("#marks i").count() == 0 and not r.visible("#passage")
+
+
+def test_s195_s196_phrase_survives_new_layout(open_reader):
+    r = open_reader().open()
+    collect(r, 3, "Als", "Gregor", "Samsa")
+    r.page.set_viewport_size({"width": 430, "height": 800})
+    r.page.wait_for_timeout(300)
+    assert chosen(r) == "Als Gregor Samsa" and r.visible("#passage")
+    press(r, 3, "eines")
+    translate(r)
+    r.page.set_viewport_size({"width": 390, "height": 844})
+    r.page.wait_for_timeout(300)
+    assert chosen(r) == "Als Gregor Samsa eines" and r.visible("#sheet")
 
 
 def test_s69_s175_s177_model_is_silent(open_reader, con, model):
@@ -301,8 +399,25 @@ def test_marks_survive_new_layout(open_reader, con, book):
     assert r.page.locator(".par .de .sel").count() == 3 and r.visible("#passage")
 
 
-def test_kindle_word_near_edge_still_turns(open_reader):
+def test_kindle_edge_turns_except_on_marked_words(open_reader):
     r = open_reader("kindle").open()
     r.tap(1)
     r.page.mouse.click(600, 400)
     assert r.page.evaluate("Reader.page()") == 1
+
+
+def test_kindle_first_word_of_a_line_opens(open_reader):
+    r = open_reader("kindle").open()
+    word(r, 3, "Als")
+    sheet(r).get_by_role("button", name="Сохранить").wait_for()
+    assert r.page.evaluate("Reader.page()") == 0
+
+
+def test_passage_end_can_be_moved(open_reader):
+    r = open_reader().open()
+    r.tap(1)
+    r.page.click("#pair-more")
+    r.page.click("#mark-passage")
+    for n, size in ((2, 2), (3, 3), (2, 2)):
+        r.page.locator(f"#s{n}").click()
+        assert r.page.locator(".par .de .sel").count() == size and r.visible("#passage")
