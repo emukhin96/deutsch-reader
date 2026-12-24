@@ -115,11 +115,17 @@ def test_bad_answers_are_silence(claude, kw):
 
 
 def test_analysis_drops_broken_idioms(claude):
-    model = claude(json.dumps({"literal": "б", "idioms": ["x", {"de": "", "meaning": "y"}, {"de": "a", "meaning": "b"}], "word_order": None}))
+    model = claude(json.dumps({"literal": "б", "idioms": ["x", {"de": "", "meaning": "y"}, {"de": "a c", "meaning": "b"}], "word_order": None}))
     found = model.analyse(Context("x"))
-    assert found.idioms == [{"de": "a", "meaning": "b", "literal": ""}] and found.word_order == ""
+    assert found.idioms == [{"de": "a c", "meaning": "b", "literal": ""}] and found.word_order == ""
 
 
 def test_queue_survives_a_broken_job(language):
     language.submit(lambda con, model: 1 / 0)
     assert language.run_once() and not language.run_once()
+
+
+def test_single_verb_is_not_an_idiom(claude):
+    idioms = [{"de": de, "meaning": "м"} for de in ("stattfinden", "sich verengen", "im Griff haben")]
+    found = claude(json.dumps({"literal": "б", "idioms": idioms})).analyse(Context("x")).idioms
+    assert [i["de"] for i in found] == ["im Griff haben"]
