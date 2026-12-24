@@ -165,6 +165,12 @@ class Reader:
         box = self.page.evaluate("n => { const r = document.getElementById('s' + n).getClientRects()[0]; return [r.left + r.width / 2, r.top + r.height / 2] }", n)
         self.page.mouse.click(*box)
 
+    def choose(self, name, value):
+        """Выбирает вариант настройки в открытой панели «Вид»."""
+        self.page.wait_for_timeout(450)  # сразу после выбора поля не отвечают на второе касание
+        self.page.click(f"#v-{name}")
+        self.page.click(f"#v-{name}-list [data-value='{value}']")
+
     def visible(self, selector):
         return self.page.locator(selector).is_visible()
 

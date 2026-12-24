@@ -540,9 +540,28 @@ var Reader = (function () {
 
   function lookPanel(open) {
     unmark();
+    showChoices(null);
     setHidden($('view'), !open);
     $('look').setAttribute('aria-expanded', String(open));
   }
+
+  /* Варианты настройки открываются в той же панели вместо полей. Системный список не даёт сделать строки крупными.
+     chosenAt: второе касание подряд не открывает поле, которое оказалось под пальцем. */
+  var choosing = null, chosenAt = 0;
+  function showChoices(field) {
+    var from = choosing;
+    choosing = field;
+    if (from) setHidden($(from.id + '-list'), true);
+    if (field) setHidden($(field.id + '-list'), false);
+    setHidden($('fields'), !!field);
+    $('view-title').textContent = field ? field.querySelector('small').textContent : 'Вид';
+    $('view').scrollTop = 0;
+    if (field) $(field.id + '-list').querySelector('.main').focus();
+    else if (from) from.focus();
+  }
+
+  /* Крестик закрывает сначала варианты, затем панель. */
+  function closeLook() { if (choosing) showChoices(null); else lookPanel(false); }
 
   /* ---------------------------------------------------------------- действия читателя */
 
@@ -551,14 +570,31 @@ var Reader = (function () {
   $('look').onclick = function () { lookPanel($('view').hasAttribute('hidden')); };
   $('sheet-close').onclick = $('pair-close').onclick = $('more-close').onclick = $('passage-close').onclick = unmark;
   $('return-close').onclick = function () { ask('closed'); refresh(); };
-  $('view-done').onclick = function () { lookPanel(false); };
-  each(document.querySelectorAll('[data-view]'), function (el) {
-    el.value = View.values[el.getAttribute('data-view')];
-    el.onchange = function () {
-      View.set(el.getAttribute('data-view'), el.value);
-      relayout();
-      whenFontsReady(relayout);
+  $('view-done').onclick = closeLook;
+  each(document.querySelectorAll('[data-view]'), function (field) {
+    var id = field.getAttribute('data-view'), choices = $(field.id + '-list').querySelectorAll('button');
+    function show() {
+      each(choices, function (el) {
+        var on = el.getAttribute('data-value') === View.values[id];
+        el.className = on ? 'button main' : 'button';
+        el.setAttribute('aria-pressed', String(on));
+        if (on) field.querySelector('span').textContent = el.textContent;
+      });
+    }
+    field.onclick = function () {
+      if (Date.now() - chosenAt > 400) showChoices(field);
     };
+    each(choices, function (el) {
+      el.onclick = function () {
+        View.set(id, el.getAttribute('data-value'));
+        show();
+        showChoices(null);
+        chosenAt = Date.now();
+        relayout();
+        whenFontsReady(relayout);
+      };
+    });
+    show();
   });
 
   $('to-place').onclick = function () {
@@ -603,11 +639,10 @@ var Reader = (function () {
   });
 
   document.onkeydown = function (e) {
-    if (/^(SELECT|INPUT|BUTTON|A)$/.test(e.target.tagName) && e.key === ' ') return;
-    if (e.target.tagName === 'SELECT') return;
+    if (/^(INPUT|BUTTON|A)$/.test(e.target.tagName) && e.key === ' ') return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); turn(1); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); turn(-1); }
-    else if (e.key === 'Escape') lookPanel(false);
+    else if (e.key === 'Escape') closeLook();
   };
 
   document.addEventListener('click', function (e) {
