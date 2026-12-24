@@ -806,3 +806,43 @@ def test_every_page_has_one_heading(open_reader, filled, kind):
         looks.add(r.page.locator("h1").evaluate("e => { const s = getComputedStyle(e), b = e.getBoundingClientRect(); return [s.fontFamily, s.fontSize, s.fontWeight, b.left, b.top].join() }"))
         assert r.page.locator(".top .close").count() == (path != "/"), path
     assert len(looks) == 1, looks
+
+
+@ALL
+def test_buttons_are_soft_and_even(open_reader, con, book, kind):
+    r = open_reader(kind).open()
+    r.tap(1)
+    widths = r.page.locator("#pair .button").evaluate_all("es => es.map(e => e.getBoundingClientRect().width)")
+    assert max(widths) - min(widths) < 1
+    # Между кнопками столько же, сколько от кнопки до края подложки. Крестик стоит посередине между кнопкой и краем.
+    group = r.page.locator("#pair").bounding_box()
+    first, second = [b.bounding_box() for b in r.page.locator("#pair .button").all()]
+    assert abs((second["x"] - first["x"] - first["width"]) - (first["x"] - group["x"])) < 1
+    left, right = r.page.locator("#pair-close").evaluate(INK)
+    assert abs((left - second["x"] - second["width"]) - (group["x"] + group["width"] - right)) < 1.5
+    r.page.click("#pair-more")
+    widths = r.page.locator("#more .actions .button:visible").evaluate_all("es => es.map(e => e.getBoundingClientRect().width)")
+    assert len(widths) > 2 and max(widths) - min(widths) < 1
+    put_place(con, book, 4)
+    r.open("/books/1/chapters/2#jump")
+    widths = r.page.locator("#return .button").evaluate_all("es => es.map(e => e.getBoundingClientRect().width)")
+    assert max(widths) - min(widths) < 1
+    for path in PAGES + ("/", "/books/1/chapters/1"):
+        r.page.goto(r.url + path)
+        assert r.page.locator(".button").evaluate_all("es => es.every(e => getComputedStyle(e).borderTopWidth === '0px')"), path
+
+
+def test_kindle_leaves_no_trace_after_tap(open_reader):
+    r = open_reader("kindle").open()
+    r.page.click("#next")
+    r.page.keyboard.press("Tab")
+    look = "e => { e.focus(); const s = getComputedStyle(e); return [s.outlineStyle, s.backgroundColor, s.webkitTapHighlightColor] }"
+    for arrow in ("#next", "#prev"):
+        r.page.hover(arrow)
+        assert r.page.locator(arrow).evaluate(look) == ["none", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]
+
+
+def test_keyboard_focus_is_visible_on_computer(open_reader):
+    r = open_reader("computer").open()
+    r.page.keyboard.press("Tab")
+    assert r.page.evaluate("getComputedStyle(document.activeElement).outlineStyle") == "solid"

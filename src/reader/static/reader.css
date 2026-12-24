@@ -8,14 +8,14 @@
 
 /* bg фон, ink текст, ru перевод, sel отмеченная пара, y и yl выделение */
 :root{--bg:#fff;--ink:#16181d;--mut:#5b606b;--ru:#33488f;--sel:#e6ebfa;--line:#dcdee3;--field:#8b909c;--bad:#b3261e;--on-bad:#fff;--y:#def58f;--yl:#a3c13a;
-  --panel:#f1f3f8;--ff:Literata;--fs:17px;--line-height:26px;--pd:16px;
+  --panel:#f1f3f8;--btn:#e8ecf4;--btn-in:#fff;--ff:Literata;--fs:17px;--line-height:26px;--pd:16px;
   /* edge край содержимого, tap область нажатия, bar высота шапки и нижней строки, inset от края области нажатия до рисунка крестика.
      out ставит рисунок крестика на край содержимого, а не область нажатия. */
   --edge:16px;--tap:44px;--bar:60px;--inset:12px;--icon:28px;--out:calc(var(--edge) - var(--inset))}
-:root[data-bg=s]{--bg:#f3e6cb;--ink:#2c2214;--mut:#665539;--ru:#6a4312;--sel:#e5d2ab;--panel:#e9d8b4;--line:#d8c49c;--field:#8f7a52;--bad:#9c2018}
-:root[data-bg=g]{--bg:#d9dbdf;--ru:#2b3f80;--mut:#4b505a;--sel:#c3cadf;--panel:#cbced5;--line:#bfc2c9;--field:#737884;--bad:#9c2018}
-:root[data-bg=d]{color-scheme:dark;--bg:#1b1d23;--ink:#e6e6e2;--mut:#a9afbb;--ru:#a9bbf5;--sel:#33406e;--panel:#292c35;--line:#3a3e49;--field:#7b8190;--bad:#ff9d92;--on-bad:#1b1d23}
-.kindle:root{--tap:56px;--bar:68px;--inset:16px;--icon:34px;--bg:#fff;--ink:#000;--mut:#333;--ru:#444;--sel:#d4d4d4;--panel:#e8e8e8;--line:#999;--field:#000;--bad:#000;--on-bad:#fff;--y:#ddd;--yl:#999}
+:root[data-bg=s]{--bg:#f3e6cb;--ink:#2c2214;--mut:#665539;--ru:#6a4312;--sel:#e5d2ab;--panel:#e9d8b4;--btn:#e6d5b0;--btn-in:#f8eed9;--line:#d8c49c;--field:#8f7a52;--bad:#9c2018}
+:root[data-bg=g]{--bg:#d9dbdf;--ru:#2b3f80;--mut:#4b505a;--sel:#c3cadf;--panel:#cbced5;--btn:#c9cdd6;--btn-in:#e6e8ec;--line:#bfc2c9;--field:#737884;--bad:#9c2018}
+:root[data-bg=d]{color-scheme:dark;--bg:#1b1d23;--ink:#e6e6e2;--mut:#a9afbb;--ru:#a9bbf5;--sel:#33406e;--panel:#292c35;--btn:#343946;--btn-in:#3e4453;--line:#3a3e49;--field:#7b8190;--bad:#ff9d92;--on-bad:#1b1d23}
+.kindle:root{--tap:56px;--bar:68px;--inset:16px;--icon:34px;--bg:#fff;--ink:#000;--mut:#333;--ru:#444;--sel:#d4d4d4;--panel:#e8e8e8;--btn:#dedede;--btn-in:#fff;--line:#999;--field:#777;--bad:#000;--on-bad:#fff;--y:#ddd;--yl:#999}
 
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -27,6 +27,9 @@ a{color:inherit}
 small{display:block;color:var(--mut);font-size:14px;line-height:1.4}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
+a,button{-webkit-tap-highlight-color:transparent}
+/* На Kindle нет клавиатуры, а рамка фокуса и фон наведения остаются на экране после нажатия. */
+.kindle a:focus,.kindle button:focus{outline:none}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--ru);outline-offset:2px}
 kbd{font:inherit;font-weight:600}
 
@@ -44,18 +47,24 @@ kbd{font:inherit;font-weight:600}
 .page .top h1{display:block;overflow:visible;font:600 22px/26px Literata,Georgia,serif;padding-top:calc((var(--tap) - 26px) / 2);padding-bottom:calc((var(--tap) - 26px) / 2)}
 .top .button{margin-right:var(--inset);align-self:flex-start}
 .round{width:var(--tap);height:var(--tap);flex:none;display:flex;align-items:center;justify-content:center;border:0;padding:0;background:none;border-radius:50%}
-@media(hover:hover){.round:hover{background:var(--sel)}}
+@media(hover:hover){:root:not(.kindle) .round:hover{background:var(--sel)}}
+:root:not(.kindle) .round:active{background:var(--sel)}
+.round[aria-expanded=true]{background:var(--sel)}
 .round:disabled{opacity:.3;cursor:default;background:none}
 .round .icon{width:var(--icon);height:var(--icon)}
 .close .icon,.turn>.round .icon{stroke-width:2.6}
 .icon{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.button{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;min-width:44px;padding:8px 14px;border:1.5px solid var(--ink);border-radius:10px;background:var(--bg);font-weight:500;line-height:1.2;text-align:center;text-decoration:none}
+.icon.solid{fill:currentColor;stroke:none}  /* буквы взяты из Golos Text, контур не обводится */
+.button{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;min-width:44px;padding:8px 14px;border:0;border-radius:10px;background:var(--btn);font-weight:500;line-height:1.2;text-align:center;text-decoration:none}
+/* Кнопку отделяет от фона заливка, а не рамка. На панели и подложке заливка светлее, чем на странице. */
+.sheet,.pill{--btn:var(--btn-in)}
+:root:not(.kindle) .button:active{opacity:.7}
 .button.main{background:var(--ink);color:var(--bg)}
-.button.bad{background:var(--bad);border-color:var(--bad);color:var(--on-bad)}
+.button.bad{background:var(--bad);color:var(--on-bad)}
 .button.small{width:auto;flex:none;font-size:15px;padding:6px 12px}
 .error{color:var(--bad)}
 .hint{color:var(--mut);font-size:15px}
-input:not([type=checkbox]){display:block;width:100%;min-height:44px;padding:8px 12px;border:1.5px solid var(--field);border-radius:10px;background:var(--bg)}
+input:not([type=checkbox]){display:block;width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--field);border-radius:10px;background:var(--bg)}
 input[type=checkbox]{width:22px;height:22px;flex:none;margin:0;accent-color:var(--ink)}
 .check{display:flex;align-items:center;gap:10px;min-height:44px}
 .login{padding-top:12vh;max-width:380px}
@@ -81,7 +90,7 @@ progress::-moz-progress-bar{background:var(--ink)}
 .row>div{flex:1;min-width:0;overflow-wrap:break-word}
 .row small.error{color:var(--bad)}
 .row.link{min-height:52px;text-decoration:none}
-.pick{display:flex;gap:12px;align-items:center;min-height:44px;padding:10px;border:1.5px solid var(--line);border-radius:10px;color:var(--ru);font:16px/1.4 Literata,serif}
+.pick{display:flex;gap:12px;align-items:center;min-height:44px;padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--ru);font:16px/1.4 Literata,serif}
 .pick+.pick{margin-top:8px}
 
 /* ---------------------------------------------------------------- чтение */
@@ -114,11 +123,15 @@ progress::-moz-progress-bar{background:var(--ink)}
 #where{color:var(--mut);font-size:14px}
 .kindle #where{font-size:16px}
 /* Кнопки и их крестик лежат на одной подложке: видно, что именно закрывает крестик. */
-.pill{display:flex;align-items:center;gap:4px;min-width:0;padding:4px;border-radius:14px;background:var(--panel)}
+.pill{display:flex;align-items:center;min-width:0;padding:6px 0 6px 6px;border-radius:16px;background:var(--panel)}
+.pill.bare{padding:0}
+/* Соседние кнопки одной ширины, расстояние между ними равно полю подложки. Рисунок крестика стоит посередине между кнопкой и краем. */
+.duo{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;min-width:0}
+.pill .button{min-width:104px}
 .pill.bare{background:none}  /* крестик стоит в открытой панели */
-.kindle .pill .button{min-height:var(--tap)}
+.kindle .pill .button{min-height:52px}
 .pill .button{width:auto;font-size:15px;padding:4px 14px;white-space:nowrap}
-@media(max-width:480px){.pill .button{font-size:13px;padding:4px 6px}#pair .button{padding:4px 10px}}
+@media(max-width:480px){.pill .button{font-size:13px;min-width:88px;padding:4px 6px}}
 @media(max-width:385px){.pill .button{white-space:normal}}
 .sheet{position:absolute;z-index:1;left:0;right:0;bottom:calc(var(--bar) + env(safe-area-inset-bottom));max-height:70%;overflow:auto;padding:8px 0;background:var(--panel)}
 .sheet.above{bottom:auto;top:calc(var(--bar) + env(safe-area-inset-top))}
@@ -129,7 +142,7 @@ progress::-moz-progress-bar{background:var(--ink)}
 #translation{flex:none;padding:6px var(--edge);font-size:14px;color:var(--mut)}
 .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;padding:4px var(--edge) 8px}
 .fields label{font-size:14px}
-select{display:block;width:100%;min-height:44px;padding:0 30px 0 10.5px;border:1.5px solid var(--field);border-radius:10px;-webkit-appearance:none;appearance:none;
+select{display:block;width:100%;min-height:44px;padding:0 30px 0 10.5px;border:1px solid var(--field);border-radius:10px;-webkit-appearance:none;appearance:none;
   background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 16px center/6px 6px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) right 10.5px center/6px 6px no-repeat,var(--bg)}
 .note{position:absolute;left:var(--edge);right:var(--edge);bottom:calc(var(--bar) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 14px;border-radius:10px;background:var(--ink);color:var(--bg)}
 .note button{min-height:44px;border:0;background:none;color:inherit;font-weight:600}
@@ -150,9 +163,10 @@ select{display:block;width:100%;min-height:44px;padding:0 30px 0 10.5px;border:1
 #sheet-body .de{padding:10px 0}
 .sheet.full{max-height:85%}
 .kindle .sheet.full{top:calc(var(--bar) + env(safe-area-inset-top));max-height:none}
-/* Кнопки панели стоят в ряд, пока хватает ширины. */
-.actions{display:flex;flex-wrap:wrap;gap:8px}
-.actions .button{flex:1 1 150px;width:auto}
+/* Кнопки панели одной ширины: по две в ряд, на широком экране в один ряд. */
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions .button:only-child{grid-column:1/-1}
+@media(min-width:752px){.actions{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.again{width:auto;min-width:190px}}
 .kindle .actions .button{min-height:var(--tap)}
 .sheet>.actions{padding:4px var(--edge) 8px}
 .tabs{display:flex;align-items:center;gap:4px;padding:0 var(--edge) 8px}
@@ -161,10 +175,14 @@ select{display:block;width:100%;min-height:44px;padding:0 30px 0 10.5px;border:1
 .tabs .button{margin-left:auto}
 .row span{display:block}
 .write label{display:block;font-size:14px}
-textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border:1.5px solid var(--field);border-radius:10px;background:var(--bg);color:inherit;font:16px/1.5 "Golos Text",system-ui,sans-serif;resize:vertical}
+textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border:1px solid var(--field);border-radius:10px;background:var(--bg);color:inherit;font:16px/1.5 "Golos Text",system-ui,sans-serif;resize:vertical}
 textarea:focus-visible{outline:3px solid var(--ru);outline-offset:2px}
 .pages{display:flex;gap:8px}
 .pages>*+*{margin-top:0}
 .mark{flex-wrap:wrap}
 .mark>a{flex:1 1 260px;min-width:0;text-decoration:none;overflow-wrap:break-word}
-.mark .acts{flex:none;display:flex;gap:8px}
+.mark .acts{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.mark .acts .button{width:100%}
+/* Список в панели выглядит как кнопка: он открывает выбор. */
+.sheet select{border-color:transparent;background-color:var(--btn)}
+::file-selector-button{margin-right:12px;padding:6px 12px;border:0;border-radius:8px;background:var(--btn);color:var(--ink);font:inherit}
