@@ -163,8 +163,9 @@ select{display:block;width:100%;min-height:44px;padding:0 30px 0 10.5px;border:1
 #sheet-body .de{padding:10px 0}
 .sheet.full{max-height:85%}
 .kindle .sheet.full{top:calc(var(--bar) + env(safe-area-inset-top));max-height:none}
-/* Кнопки панели одной ширины, в ряд, пока хватает места. */
-.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+/* Кнопки панели одной ширины: по две в ряд, на широком экране в один ряд. */
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.actions .button:only-child{grid-column:1/-1}
 @media(min-width:752px){.actions{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}.again{width:auto;min-width:190px}}
 .kindle .actions .button{min-height:var(--tap)}
 .sheet>.actions{padding:4px var(--edge) 8px}
