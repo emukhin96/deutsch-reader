@@ -2,7 +2,7 @@ import re
 
 import pytest
 
-from reader import places
+from reader import bookmarks, places
 from tests.browser.conftest import SPLIT_PAIRS
 
 ALL = pytest.mark.parametrize("kind", ["phone", "kindle", "computer"])
@@ -70,6 +70,7 @@ def test_s32_missing(open_reader):
 def test_s33_boundary(open_reader, con):
     r = open_reader().open()
     r.tap(3)
+    r.page.click("#pair-more")
     r.page.get_by_role("link", name="Исправить пару").click()
     r.page.wait_for_url(re.compile("/pairs/"))
     choices = r.page.locator(".pick")
@@ -249,6 +250,7 @@ def test_s97_s163_read_from_here_and_undo(open_reader, con, book, saved):
 def test_s97_reads_from_marked_sentence(open_reader, saved):
     r = open_reader().open("/books/1/chapters/2")
     r.tap(22)
+    r.page.click("#pair-more")
     r.page.click("#pair-here")
     assert saved(22) == 22
 
@@ -723,7 +725,21 @@ def test_returning_to_sentence_does_not_shift_page(open_reader, long_book, kind)
     assert r.page.evaluate(SPLIT_PAIRS) == []
 
 
-PAGES = ("/books/1/materials", "/books/1/contents", "/devices", "/books/new", "/pairs/1", "/books/1/delete", "/books/999")
+PAGES = ("/books/1/materials", "/books/1/contents", "/devices", "/books/new", "/pairs/1", "/books/1/delete", "/books/999",
+         "/words", "/words/1", "/words/1/delete", "/books/1/bookmarks")
+
+
+@pytest.fixture
+def filled(con, book):
+    """Запись и закладка, чтобы страницы словарика и закладок были не пустыми."""
+    with con:
+        con.execute("insert into entry(kind, state, met, de, ru, note, example, source, origin) values"
+                    " ('слово', 'сохранена', 'x', 'das Ungeziefer', 'насекомое', 'без множественного числа', 'Beispiel', 'Die Verwandlung', 'book'),"
+                    " ('фраза', 'сохранена', 'y', 'Wir verlieren an Höhe.', 'Мы теряем высоту.', '', '', 'Mayday 12:31', 'film')")
+    bookmarks.save(con, book, 1, 2)
+    bookmarks.save(con, book, 3, 3)
+
+
 CENTER = "e => { const b = e.getBoundingClientRect(); return [(b.left + b.right) / 2, (b.top + b.bottom) / 2] }"
 TEXT = "e => { const g = document.createRange(); g.selectNodeContents(e); const b = g.getClientRects()[0]; return [b.left, b.right, (b.top + b.bottom) / 2] }"
 INK = "e => { const b = e.querySelector('path').getBoundingClientRect(), s = 1.3 * e.querySelector('svg').clientWidth / 24; return [b.left - s, b.right + s] }"
@@ -731,7 +747,7 @@ INK = "e => { const b = e.querySelector('path').getBoundingClientRect(), s = 1.3
 
 @ALL
 @pytest.mark.parametrize("hide", [False, True])
-def test_edges_and_axes_match(open_reader, kind, hide):
+def test_edges_and_axes_match(open_reader, filled, kind, hide):
     r = open_reader(kind).open()
     page = r.page
     if hide:
@@ -782,7 +798,7 @@ def test_bottom_group_is_centered(open_reader, con, book, kind):
 
 
 @ALL
-def test_every_page_has_one_heading(open_reader, kind):
+def test_every_page_has_one_heading(open_reader, filled, kind):
     r = open_reader(kind).open()
     looks = set()
     for path in PAGES + ("/",):

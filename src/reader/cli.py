@@ -1,4 +1,4 @@
-"""Команды читалки на Mac mini: reader serve | code | autostart [off] | status | pairs [файл]."""
+"""Команды читалки на Mac mini: reader serve | code | autostart [off] | status | films [файл] | pairs [файл]."""
 import argparse
 import importlib.util
 import json
@@ -55,6 +55,7 @@ def serve(_args) -> None:
     import uvicorn
 
     from reader.align import BertalignEngine
+    from reader.language import ClaudeModel, Language
     from reader.web import create_app
     from reader.worker import Worker
 
@@ -65,9 +66,11 @@ def serve(_args) -> None:
         print("Программа сопоставления не установлена, перевод не подготовится. Выполните: uv sync --extra align")
     worker = Worker(db.connect, BertalignEngine())
     worker.start()
+    language = Language(db.connect, ClaudeModel())
+    language.start()
     _print_addresses()
     print("Код для нового устройства выдаёт команда «reader code».", flush=True)
-    uvicorn.run(create_app(db.connect, on_upload=worker.wake.set), host="0.0.0.0", port=PORT, log_level="warning")
+    uvicorn.run(create_app(db.connect, on_upload=worker.wake.set, language=language), host="0.0.0.0", port=PORT, log_level="warning")
 
 
 def code(_args) -> None:
@@ -101,7 +104,8 @@ def autostart(args) -> None:
         "RunAtLoad": True,
         "KeepAlive": True,
         "ThrottleInterval": 30,
-        "EnvironmentVariables": {"READER_DATA": str(data)},
+        # PATH нужен, чтобы сервер нашёл программу claude
+        "EnvironmentVariables": {"READER_DATA": str(data), **{k: os.environ[k] for k in ("PATH", "CLAUDE_CONFIG_DIR") if k in os.environ}},
         "StandardOutPath": log,
         "StandardErrorPath": log,
     }))
@@ -120,6 +124,20 @@ def status(_args) -> None:
         _print_addresses()
     else:
         print("Читалка не работает. Запустите «reader serve» или «reader autostart».")
+
+
+def films(args) -> None:
+    """Файл, в который плеер фильмов пишет фразы. Без пути показывает текущий файл и число фраз."""
+    from reader import words
+
+    con = db.connect()
+    if args.file:
+        with con:
+            con.execute("insert or replace into setting values ('films', ?)", (str(args.file.expanduser().resolve()),))
+    problem = words.read_films(con)
+    print(f"Файл: {db.setting(con, 'films') or 'не указан'}")
+    print(problem or f"Фраз из фильмов в словарике: {con.execute("select count(*) from entry where origin = 'film'").fetchone()[0]}")
+    con.close()
 
 
 def pairs(args) -> None:
@@ -155,6 +173,9 @@ def main(argv: list[str] | None = None) -> None:
     auto.add_argument("off", nargs="?", choices=["off"], help="выключить автозапуск")
     auto.set_defaults(run=autostart)
     commands.add_parser("status", help="показать, работает ли читалка, и её адреса").set_defaults(run=status)
+    film = commands.add_parser("films", help="указать файл с фразами из фильмов")
+    film.add_argument("file", nargs="?", type=Path, help="файл TSV, который пишет плеер фильмов")
+    film.set_defaults(run=films)
     check = commands.add_parser("pairs", help="показать сомнительные пары или применить решения проверки")
     check.add_argument("file", nargs="?", type=Path, help="файл JSON с решениями")
     check.set_defaults(run=pairs)

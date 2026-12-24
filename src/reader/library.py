@@ -177,6 +177,16 @@ def chapter_of(con: sqlite3.Connection, book_id: int, sentence_n: int) -> int:
     return row["n"]
 
 
+def pair_of(con: sqlite3.Connection, book_id: int, n: int) -> sqlite3.Row | None:
+    """Пара предложения вместе с обоими текстами. ru пуст, если переводчик пропустил предложение."""
+    return con.execute("""
+        select p.*, (select group_concat(text, ' ') from (select text from sentence s where s.book_id = p.book_id
+                     and s.n between p.de_from and p.de_to order by s.n)) de,
+               (select group_concat(text, ' ') from (select text from ru_sentence r where r.book_id = p.book_id
+                     and r.n between p.ru_from and p.ru_to order by r.n)) ru
+        from pair p where p.book_id = ? and ? between p.de_from and p.de_to""", (book_id, n)).fetchone()
+
+
 def chapter_view(con: sqlite3.Connection, book_id: int, chapter_n: int) -> ChapterView:
     book = get_book(con, book_id)
     chapter = con.execute("select * from chapter where book_id = ? and n = ?", (book_id, chapter_n)).fetchone()

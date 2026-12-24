@@ -133,3 +133,38 @@ select{display:block;width:100%;min-height:44px;padding:0 30px 0 10.5px;border:1
   background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 16px center/6px 6px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) right 10.5px center/6px 6px no-repeat,var(--bg)}
 .note{position:absolute;left:var(--edge);right:var(--edge);bottom:calc(var(--bar) + 12px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 14px;border-radius:10px;background:var(--ink);color:var(--bg)}
 .note button{min-height:44px;border:0;background:none;color:inherit;font-weight:600}
+
+/* ---------------------------------------------------------------- слова, разбор, закладки. word фон отмеченного слова */
+:root{--word:var(--y)}
+:root[data-bg=d]{--word:#55651c}
+.kindle:root{--word:#aaa}
+#marks .word{background:var(--word)}
+#sheet-rest:not(:empty){padding:2px var(--edge) 8px}
+#sheet-rest>*+*{margin-top:10px}
+#sheet-rest h3{font:600 14px/1.4 "Golos Text",sans-serif;margin:16px 0 0;color:var(--mut)}
+#sheet-rest>h3+*,#sheet-rest>.strong+p{margin-top:2px}
+#sheet-rest>.actions,#sheet-rest>.again{margin-top:16px}
+.strong{font-weight:600}
+.sheet label{display:block;font-size:14px}
+.sheet label input{margin-top:4px}
+#sheet-body .de{padding:10px 0}
+.sheet.full{max-height:85%}
+.kindle .sheet.full{top:calc(var(--bar) + env(safe-area-inset-top));max-height:none}
+/* Кнопки панели стоят в ряд, пока хватает ширины. */
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.actions .button{flex:1 1 150px;width:auto}
+.kindle .actions .button{min-height:var(--tap)}
+.sheet>.actions{padding:4px var(--edge) 8px}
+.tabs{display:flex;align-items:center;gap:4px;padding:0 var(--edge) 8px}
+.tabs a:not(.button){min-height:44px;padding:0 12px;display:flex;align-items:center;border-radius:10px;text-decoration:none}
+.tabs [aria-current]{background:var(--sel);font-weight:600}
+.tabs .button{margin-left:auto}
+.row span{display:block}
+.write label{display:block;font-size:14px}
+textarea{display:block;width:100%;min-height:44px;margin-top:4px;padding:8px 12px;border:1.5px solid var(--field);border-radius:10px;background:var(--bg);color:inherit;font:16px/1.5 "Golos Text",system-ui,sans-serif;resize:vertical}
+textarea:focus-visible{outline:3px solid var(--ru);outline-offset:2px}
+.pages{display:flex;gap:8px}
+.pages>*+*{margin-top:0}
+.mark{flex-wrap:wrap}
+.mark>a{flex:1 1 260px;min-width:0;text-decoration:none;overflow-wrap:break-word}
+.mark .acts{flex:none;display:flex;gap:8px}

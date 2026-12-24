@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}Запись{% endblock %}
+{% block body %}
+<main class="page">{{ p.top('Запись', '/words') }}
+<form class="pad write" method="post">
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<label>По-немецки<textarea name="de" lang="de" rows="{{ 1 if entry.kind == 'слово' else 3 }}" required>{{ typed.de }}</textarea></label>
+<label>Перевод<textarea name="ru" rows="3">{{ typed.ru }}</textarea></label>
+{% if entry.state == 'без перевода' %}<p class="hint">Перевод появится позже. Можно написать свой.</p>{% endif %}
+{% if entry.note %}<p class="hint">{{ entry.note }}</p>{% endif %}
+{% if entry.kind != 'предложение' %}<label>Пример<textarea name="example" lang="de" rows="3">{{ typed.example }}</textarea></label>{% endif %}
+{% if entry.source %}<p class="hint">{{ 'Фильм: ' if entry.origin == 'film' }}{{ entry.source }}{{ '. Книга удалена' if entry.origin == 'book' and not entry.book_id }}</p>{% endif %}
+<button class="button main">Сохранить</button>
+{% if entry.chapter %}<a class="button" href="/books/{{ entry.book_id }}/chapters/{{ entry.chapter }}#at-{{ entry.sentence_n }}">Открыть в книге</a>{% endif %}
+<a class="button" href="/words/{{ entry.id }}/delete">Удалить</a>
+</form></main>
+{% endblock %}

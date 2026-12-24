@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "parts.html" as p %}
+{% block title %}Закладки{% endblock %}
+{% block body %}
+<main class="page">{{ p.top('Закладки', '/books/%d/contents' % book.id) }}
+{% for name, rows in groups if rows %}
+<h2 class="pad">{{ name }}: {{ rows|length }}</h2>
+{% for k in rows %}
+<div class="row mark"><a href="/books/{{ book.id }}/chapters/{{ k.chapter }}?bookmark={{ k.id }}"><b lang="de">{{ k.text|truncate(90, end='…') }}</b><small>Глава {{ k.chapter }}, {{ p.count(k.size, 'предложение', 'предложения', 'предложений') }}</small></a>
+<div class="acts"><form method="post" action="/bookmarks/{{ k.id }}">{% if k.state == 'освоена' %}<button class="button small">Повторить снова</button>{% else %}<button class="button small" name="learned" value="1">Освоено</button>{% endif %}</form>
+<form method="post" action="/bookmarks/{{ k.id }}/delete"><button class="button small">Удалить</button></form></div></div>
+{% endfor %}
+{% else %}
+<p class="pad">Отметьте предложение в книге, нажмите «Ещё» и сохраните закладку.</p>
+{% endfor %}
+</main>
+{% endblock %}

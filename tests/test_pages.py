@@ -142,7 +142,7 @@ def test_s27_delete_translation(client, con, upload, run):
     upload("ru.epub", books.RU, "/books/1/translation", lang="ru")
     run()
     page = text(client.get("/books/1/translation/delete"))
-    assert "Удалить перевод?" in page and "Параллельный текст исчезнет. Немецкий текст останется." in page
+    assert "Удалить перевод?" in page and "Параллельный текст и разборы исчезнут. Немецкий текст, закладки и словарик останутся." in page
     assert library.material(con, 1, "ru")
     assert client.post("/books/1/translation/delete").headers["location"] == "/books/1/materials"
     assert not library.material(con, 1, "ru")

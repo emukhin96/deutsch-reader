@@ -2,7 +2,8 @@
 
    Глава загружена целиком. Страница показывает столько целых пар, сколько помещается на экран.
    following: на странице есть место чтения, поэтому переход вперёд двигает его.
-   asked: вопрос о месте после прыжка: 'open', 'closed' или null. */
+   asked: вопрос о месте после прыжка: 'open', 'closed' или null.
+   Слова, разбор и закладки живут в words.js. Он получает эту страницу через Reader.ui, а сообщает о себе через Reader.hooks. */
 var Reader = (function () {
   var frame = $('frame'), clip = $('clip'), text = $('text'), data = frame.dataset;
   var kindle = document.documentElement.className.indexOf('kindle') >= 0;
@@ -12,6 +13,9 @@ var Reader = (function () {
   var api = { ready: false, page: function () { return page; }, pages: function () { return pages.length; },
               first: function () { return first(page); }, pageOf: pageOf, turnTo: turnTo,
               show: function (n) { turnTo(pageOf(n)); }, check: check, checkTranslation: checkTranslation };
+  var hooks = api.hooks = {};  /* tap, closed, redraw, opened, online, offlineContents */
+
+  function hook(name, a, b, c) { return hooks[name] ? hooks[name](a, b, c) : undefined; }
 
   function $(id) { return document.getElementById(id); }
   function each(list, f) { for (var i = 0; i < list.length; i++) f(list[i], i); }
@@ -199,7 +203,8 @@ var Reader = (function () {
 
   function refresh() {
     $('where').textContent = 'Глава ' + chapter + ', ' + Math.floor(100 * first(page) / last) + ' %';
-    var pair = selected && pairOf(selected), marked = !!selected && (!!pair || !following), question = !marked && asked === 'open' && !following;
+    var pair = selected && pairOf(selected), passage = !$('passage').hasAttribute('hidden');
+    var marked = !!selected && !passage && !hook('busy'), question = !marked && !passage && asked === 'open' && !following;
     if (pair) $('pair-fix').href = '/pairs/' + pair.getAttribute('data-pair');
     setHidden($('pair-fix'), !pair);
     setHidden($('pair-here'), following);
@@ -207,7 +212,7 @@ var Reader = (function () {
     $('pair').className = 'pill' + ($('sheet').hasAttribute('hidden') ? '' : ' bare');
     setHidden($('pair'), !marked);
     setHidden($('return'), !question);
-    setHidden($('where'), marked || question);
+    setHidden($('where'), marked || question || passage);
     $('prev').disabled = page === 0 && chapter === 1;
     $('next').disabled = page === pages.length - 1 && chapter === chapters;
   }
@@ -241,8 +246,10 @@ var Reader = (function () {
     if (!api.ready) return;
     var anchor = first(page), mark = selected, was = following, asking = !$('sheet').hasAttribute('hidden');
     layout();
+    var redraw = hook('redraw');  /* отметка слова или отрывка возвращается после новой раскладки */
     turnTo(was ? pageOf(place.sentence) : pageOf(anchor));
-    if (mark) select(mark);
+    if (redraw) redraw();
+    else if (mark) select(mark);
     else setHidden($('sheet'), !asking);  /* поворот экрана и загрузка шрифта не закрывают вопрос */
   }
 
@@ -320,11 +327,12 @@ var Reader = (function () {
   }
 
   /* Уходит со страницы, только если сервер отвечает: иначе загруженная глава пропала бы. */
-  function go(url) {
+  function go(url, failed) {
     function leave() { location.href = url; }
-    if (pending) return send(function (ok) { if (ok) leave(); });
+    function stay() { if (failed) failed(); }
+    if (pending) return send(function (ok) { if (ok) leave(); else stay(); });
     request('GET', '/ping', null, function (status) {
-      if (status === 204) leave(); else goOffline();
+      if (status === 204) leave(); else { goOffline(); stay(); }
     });
   }
 
@@ -342,6 +350,7 @@ var Reader = (function () {
     clearTimeout(poll);
     setHidden($('offline'), true);
     setHidden($('title'), false);
+    Outbox.send();
   }
 
   function check() {
@@ -402,30 +411,39 @@ var Reader = (function () {
     $('marks').innerHTML = '';
     selected = 0;
     closeSheet();
+    setHidden($('more'), true);
+    setHidden($('passage'), true);
+    hook('closed');
     refresh();
   }
 
   /* Закрашивает строки отмеченных предложений одного абзаца. Полосы касаются друг друга, просветов нет. */
   function paint(spans) {
+    var rects = [];
     if (!spans.length) return;
-    var p = spans[0].parentNode, box = p.getBoundingClientRect(), base = text.getBoundingClientRect(), lh = 2 * half(p), rows = [], first = true;
     each(spans, function (el) {
       el.classList.add('sel');
-      each(el.getClientRects(), function (r) {
-        var k = Math.floor(((r.top + r.bottom) / 2 - box.top) / lh), row = rows[k];
-        if (!r.width) return;
-        if (!row) rows[k] = [r.left, r.right];
-        else { row[0] = Math.min(row[0], r.left); row[1] = Math.max(row[1], r.right); }
-      });
+      each(el.getClientRects(), function (r) { rects.push(r); });
+    });
+    paintLines(spans[0].parentNode, rects, '');
+  }
+
+  function paintLines(p, rects, cls) {
+    var box = p.getBoundingClientRect(), base = text.getBoundingClientRect(), lh = 2 * half(p), rows = [], first = true, out = cls ? 1 : 4;  // фон слова не заходит на соседние знаки
+    each(rects, function (r) {
+      var k = Math.floor(((r.top + r.bottom) / 2 - box.top) / lh), row = rows[k];
+      if (!r.width) return;
+      if (!row) rows[k] = [r.left, r.right];
+      else { row[0] = Math.min(row[0], r.left); row[1] = Math.max(row[1], r.right); }
     });
     each(rows, function (row, k) {
       if (!row) return;
       var bar = document.createElement('i'), top = Math.round(box.top - base.top + k * lh);
       bar.style.top = top + 'px';
       bar.style.height = Math.round(box.top - base.top + (k + 1) * lh) - top + 'px';
-      bar.style.left = Math.floor(row[0] - base.left) - 4 + 'px';
-      bar.style.width = Math.ceil(row[1] - row[0]) + 9 + 'px';
-      bar.className = (first ? 'first ' : '') + (k === rows.length - 1 ? 'last' : '');
+      bar.style.left = Math.floor(row[0] - base.left) - out + 'px';
+      bar.style.width = Math.ceil(row[1] - row[0]) + 2 * out + 1 + 'px';
+      bar.className = cls + (first ? ' first' : '') + (k === rows.length - 1 ? ' last' : '');
       first = false;
       $('marks').appendChild(bar);
     });
@@ -437,14 +455,8 @@ var Reader = (function () {
       rects[rects.length - 1].bottom - base <= pages[page][1] + 3;
   }
 
-  function select(n) {
-    var pair = pairOf(n), from = n, to = n, groups = [], i, el, missing;
-    unmark();
-    selected = n;
-    if (pair) {
-      from = +pair.getAttribute('data-from');
-      to = +pair.getAttribute('data-to');
-    }
+  function paintGerman(from, to) {
+    var groups = [], i, el;
     for (i = from; i <= to; i++) {
       el = $('s' + i);
       if (!el) continue;
@@ -452,6 +464,22 @@ var Reader = (function () {
       else groups.push([el]);
     }
     each(groups, paint);
+  }
+
+  /* Отмечает отрывок вместе с переводом. Пара на краю отрывка отмечается целиком: у её предложений общий перевод. */
+  function markPassage(from, to) {
+    unmark();
+    each(text.querySelectorAll('[data-pair]'), function (el) {
+      if (+el.getAttribute('data-from') <= to && +el.getAttribute('data-to') >= from && !el.classList.contains('missing')) paint([el]);
+    });
+    paintGerman(from, to);
+  }
+
+  function select(n) {
+    var pair = pairOf(n), missing;
+    unmark();
+    selected = n;
+    paintGerman(pair ? +pair.getAttribute('data-from') : n, pair ? +pair.getAttribute('data-to') : n);
     if (pair) {
       missing = pair.classList.contains('missing');
       if (!missing) paint([pair]);
@@ -478,12 +506,21 @@ var Reader = (function () {
     return el;
   }
 
-  function openSheet(parts, near) {
-    var sheet = $('sheet'), content = $('sheet-body'), box = frame.getBoundingClientRect(), at = near && near.getClientRects()[0];
-    content.innerHTML = '';
-    each(parts, function (el) { content.appendChild(el); });
-    /* Панель не закрывает отмеченное предложение: в нижней половине экрана она открывается сверху. */
-    sheet.className = 'sheet' + (at && at.top > box.top + box.height / 2 ? ' above' : '');
+  /* Панель не закрывает отмеченное место: в нижней половине экрана она открывается сверху. */
+  function side(near) {
+    var box = frame.getBoundingClientRect(), at = near && near.getClientRects()[0];
+    return 'sheet' + (at && at.top > box.top + box.height / 2 ? ' above' : '');
+  }
+
+  /* parts стоят на одной линии с крестиком, rest под ними во всю ширину. */
+  function openSheet(parts, near, cls, rest) {
+    var sheet = $('sheet');
+    $('sheet-body').innerHTML = $('sheet-rest').innerHTML = '';
+    each(parts, function (el) { $('sheet-body').appendChild(el); });
+    each(rest || [], function (el) { $('sheet-rest').appendChild(el); });
+    sheet.className = cls ? 'sheet ' + cls : side(near);
+    sheet.scrollTop = 0;
+    setHidden($('more'), true);
     setHidden($('view'), true);
     setHidden(sheet, false);
   }
@@ -510,7 +547,7 @@ var Reader = (function () {
   $('prev').onclick = function () { turn(-1); };
   $('next').onclick = function () { turn(1); };
   $('look').onclick = function () { lookPanel($('view').hasAttribute('hidden')); };
-  $('sheet-close').onclick = $('pair-close').onclick = unmark;
+  $('sheet-close').onclick = $('pair-close').onclick = $('more-close').onclick = $('passage-close').onclick = unmark;
   $('return-close').onclick = function () { ask('closed'); refresh(); };
   $('view-done').onclick = function () { lookPanel(false); };
   each(document.querySelectorAll('[data-view]'), function (el) {
@@ -545,6 +582,7 @@ var Reader = (function () {
     if (window.getSelection && String(window.getSelection())) return;
     while (el && el !== frame && !el.hasAttribute('data-s') && !el.hasAttribute('data-pair')) el = el.parentNode;
     n = el && el !== frame ? +(el.getAttribute('data-s') || el.getAttribute('data-from')) : 0;
+    if (n && hook('tap', el, e.clientX, e.clientY)) return;
     if (!n || n === selected) unmark(); else select(n);
   };
 
@@ -573,7 +611,8 @@ var Reader = (function () {
     if (!el || !el.href || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     /* Крестик в оглавлении возвращает на ту же страницу книги. */
-    go(/\/contents$/.test(el.href) ? el.href + '?chapter=' + chapter + '&sentence=' + first(page) : el.href);
+    if (/\/contents$/.test(el.href)) go(el.href + '?chapter=' + chapter + '&sentence=' + first(page), hooks.offlineContents);
+    else go(el.href);
   });
 
   /* ---------------------------------------------------------------- открытие */
@@ -586,7 +625,7 @@ var Reader = (function () {
   }
 
   function open() {
-    var hash = location.hash, stored = null, n;
+    var hash = location.hash, stored = null, n, mark = +data.markFrom;
     try { stored = JSON.parse(localStorage.getItem(KEY)); } catch (e) { /* памяти нет, место хранит сервер */ }
     var next = /^#next-(\d+)-(\d+)$/.exec(hash);  /* место, с которого читатель ушёл в эту главу */
     if (next || hash === '#last' || hash === '#first' || hash === '#jump') history.replaceState(null, '', location.pathname);
@@ -596,9 +635,11 @@ var Reader = (function () {
       pending = stored;
       place = { sentence: stored.sentence, chapter: stored.chapter };
     }
-    if (hash === '#last') turnTo(pages.length - 1);
+    if (mark) turnTo(pageOf(mark));
+    else if (hash === '#last') turnTo(pages.length - 1);
     else if ((n = /^#at-(\d+)$/.exec(hash))) turnTo(pageOf(+n[1]));
     else turnTo(place.chapter === chapter && !next && hash !== '#first' && hash !== '#jump' ? pageOf(place.sentence) : 0);
+    if (mark) hook('opened', mark, +data.markTo);
     api.ready = true;
     if (hash === '#jump' && !following) {
       if (place.sentence === 1) follow();  /* книга не начата, возвращаться некуда */
@@ -612,7 +653,7 @@ var Reader = (function () {
       }
       follow();
     } else if (pending) send(function (ok) {
-      if (ok && place.chapter !== chapter && !hash) location.replace('/books/' + book);
+      if (ok && place.chapter !== chapter && !hash && !mark) location.replace('/books/' + book);
     });
   }
 
@@ -622,6 +663,10 @@ var Reader = (function () {
   window.addEventListener('online', function () { if (offline) check(); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', relayout);
+  api.ui = { frame: frame, text: text, book: book, chapter: chapter, kindle: kindle, $: $, each: each, setHidden: setHidden, node: node, button: button,
+             note: note, request: request, go: go, goOffline: goOffline, openSheet: openSheet, side: side, select: select, unmark: unmark, refresh: refresh,
+             pairOf: pairOf, paintLines: paintLines, markPassage: markPassage, pageOf: pageOf, turnTo: turnTo,
+             selected: function () { return selected; }, toPlace: function () { $('to-place').onclick(); } };
   whenFontsReady(open);
   if ($('translation') && !$('translation').querySelector('a')) setTimeout(checkTranslation, 10000);
   return api;

@@ -7,6 +7,7 @@ import uvicorn
 from playwright.sync_api import sync_playwright
 
 from reader import db, devices, library
+from reader.language import Language
 from reader.web import create_app
 from reader.worker import Worker
 from tests import books
@@ -28,16 +29,25 @@ def browser():
 
 
 @pytest.fixture
-def server(data):
+def server(data, model):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    srv = uvicorn.Server(uvicorn.Config(create_app(db.connect), port=port, log_level="warning"))
+    queue, working = Language(db.connect, model), True
+
+    def answer():
+        while working:
+            if not queue.run_once():
+                time.sleep(0.02)
+
+    threading.Thread(target=answer, daemon=True).start()
+    srv = uvicorn.Server(uvicorn.Config(create_app(db.connect, language=queue), port=port, log_level="warning"))
     thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
     while not srv.started:
         time.sleep(0.01)
     yield f"http://127.0.0.1:{port}"
+    working = False
     srv.should_exit = True
     thread.join()
 
