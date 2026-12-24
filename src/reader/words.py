@@ -5,6 +5,7 @@ import html
 import io
 import re
 import sqlite3
+import threading
 import time
 from pathlib import Path
 
@@ -132,6 +133,33 @@ def listing(con: sqlite3.Connection, origin: str | None, page: int) -> tuple[lis
 
 # ---------------------------------------------------------------- фразы из фильмов
 
+_reading: list[threading.Thread] = []
+_one_reader = threading.Lock()
+
+
+def _bytes(path: str, wait: float = 2) -> bytes:
+    """Читает файл не дольше wait секунд. macOS может держать чтение, пока ждёт разрешения на папку: страница и часы словарика не ждут вместе с ней."""
+    found: list = []
+
+    def read():
+        try:
+            found.append(Path(path).read_bytes())
+        except OSError as error:
+            found.append(error)
+
+    with _one_reader:
+        if any(t.is_alive() for t in _reading):  # прошлое чтение ещё висит, второе повиснет так же
+            raise TimeoutError
+        _reading[:] = [threading.Thread(target=read, name="films", daemon=True)]
+        _reading[0].start()
+        _reading[0].join(wait)
+    if not found:
+        raise TimeoutError
+    if isinstance(found[0], OSError):
+        raise found[0]
+    return found[0]
+
+
 def read_films(con: sqlite3.Connection) -> str | None:
     """Забирает новые строки файла плеера: немецкий, русский, английский текст и источник. Файл не меняется.
 
@@ -140,9 +168,11 @@ def read_films(con: sqlite3.Connection) -> str | None:
     if not path:
         return None
     try:
-        body = Path(path).read_bytes().decode("utf-8", "replace")
+        body = _bytes(path).decode("utf-8", "replace")
     except FileNotFoundError:
         return "Файла с фразами из фильмов нет на месте."
+    except TimeoutError:
+        return "Mac mini долго не открывает файл с фразами из фильмов. Проверьте, не ждёт ли он разрешения на папку."
     except OSError:
         return "Mac mini не разрешает читать файл с фразами из фильмов."
     lines = body.split("\n")[:-1]  # строка без конца ещё дописывается

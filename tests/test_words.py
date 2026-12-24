@@ -1,4 +1,5 @@
 import csv
+import threading
 import time
 
 import pytest
@@ -248,3 +249,16 @@ def test_old_database_gets_new_tables(tmp_path):
     con = db.connect(tmp_path / "old.db")
     assert con.execute("select count(*) from entry").fetchone()[0] == 0
     con.close()
+
+
+def test_hanging_film_file_does_not_hold_the_page(con, films, monkeypatch):
+    free, started = threading.Event(), []
+    monkeypatch.setattr(words.Path, "read_bytes", lambda _: started.append(1) or free.wait(10) and LINE.encode())
+    monkeypatch.setattr(words._bytes, "__defaults__", (0.05,))
+    assert "долго не открывает" in words.read_films(con)
+    assert "долго не открывает" in words.read_films(con) and started == [1]
+    free.set()
+    words._reading[0].join()
+    monkeypatch.undo()
+    films.write_text(LINE, encoding="utf-8")
+    assert words.read_films(con) is None and words.listing(con, "film", 1)[0]
