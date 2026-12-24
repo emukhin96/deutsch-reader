@@ -42,9 +42,9 @@
 <div class="actions"><button class="button" id="pair-save">Сохранить в словарик</button><button class="button" id="mark-save">Сохранить закладку</button><button class="button" id="mark-passage">Отметить отрывок</button>
 <button class="button" id="pair-here">Читать отсюда</button><a class="button" id="pair-fix">Исправить пару</a></div></section>
 <footer class="turn"><button class="round" id="prev" aria-label="Предыдущая страница">{{ p.icon('back') }}</button><span id="where"></span>
-<div id="return" class="pill" hidden><button class="button main" id="to-place">К месту чтения</button><button class="button" id="from-here">Читать отсюда</button><button class="round close" id="return-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
-<div id="pair" class="pill" hidden><button class="button" id="pair-analysis">Разбор</button><button class="button" id="pair-more">Ещё</button><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
-<div id="passage" class="pill" hidden><button class="button main" id="passage-main"></button><button class="button" id="passage-second"></button><button class="round close" id="passage-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="return" class="pill" hidden><div class="duo"><button class="button main" id="to-place">К месту чтения</button><button class="button" id="from-here">Читать отсюда</button></div><button class="round close" id="return-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="pair" class="pill" hidden><div class="duo"><button class="button" id="pair-analysis">Разбор</button><button class="button" id="pair-more">Ещё</button></div><button class="round close" id="pair-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
+<div id="passage" class="pill" hidden><div class="duo"><button class="button main" id="passage-main"></button><button class="button" id="passage-second"></button></div><button class="round close" id="passage-close" aria-label="Закрыть">{{ p.icon('close') }}</button></div>
 <button class="round" id="next" aria-label="Следующая страница">{{ p.icon('next') }}</button></footer>
 <script src="{{ static('reader.js') }}"></script>
 <script src="{{ static('words.js') }}"></script>
