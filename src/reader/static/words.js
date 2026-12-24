@@ -2,12 +2,13 @@
 
    Первое нажатие отмечает предложение, это делает reader.js. Нажатие на слово отмеченного предложения открывает его перевод.
    word: отмеченное слово или фраза { n, from, to }, числа считают буквы предложения.
-   waiting: что выберет следующее нажатие: 'phrase' второе слово фразы, 'passage' последнее предложение отрывка.
+   waiting: что выбирают нажатия: 'phrase' слова фразы, 'passage' последнее предложение отрывка.
+   Выбор накапливается: новое нажатие уточняет его. Сбрасывают выбор только крестик и перелистывание.
    turn: номер открытой панели. Ответ сервера для закрытой панели не показывается. */
 (function () {
   var ui = Reader.ui, $ = ui.$, node = ui.node, button = ui.button, hooks = Reader.hooks;
   var WORD = /[A-Za-z0-9À-ÖØ-öø-ÿŒœŠšŽžŸ]+(?:['’\-][A-Za-z0-9À-ÖØ-öø-ÿŒœŠšŽžŸ]+)*/g;
-  var word = null, waiting = null, start = 0, passage = null, opened = null, turn = 0, busy = false, keep = false;
+  var word = null, waiting = null, start = 0, passage = null, opened = null, turn = 0, busy = false, keep = false, last = null;
   var DEVICE = ui.kindle ? 'на Kindle' : 'на этом устройстве';
 
   function sentence(n) { return $('s' + n).textContent; }
@@ -70,16 +71,22 @@
     return r;
   }
 
-  /* Слово под пальцем, а между словами ближайшее. */
-  function wordAt(n, x, y) {
-    var text = sentence(n), best = null, near = 1e9, found;
+  function wordsOf(n) {
+    var text = sentence(n), all = [], found;
     WORD.lastIndex = 0;
-    while ((found = WORD.exec(text))) (function (from, to) {
-      ui.each(range(n, from, to).getClientRects(), function (r) {
+    while ((found = WORD.exec(text))) all.push({ n: n, from: found.index, to: found.index + found[0].length });
+    return all;
+  }
+
+  /* Слово под пальцем, а между словами ближайшее. reach: как далеко от слова ещё можно нажать. */
+  function wordAt(n, x, y, reach) {
+    var best = null, near = reach || 1e9;
+    ui.each(wordsOf(n), function (w) {
+      ui.each(range(n, w.from, w.to).getClientRects(), function (r) {
         var dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom), far = dx + 3 * dy;
-        if (far < near) { near = far; best = { n: n, from: from, to: to }; }
+        if (far < near) { near = far; best = w; }
       });
-    })(found.index, found.index + found[0].length);
+    });
     return best;
   }
 
@@ -97,6 +104,54 @@
     keep = false;
     word = w;
     ui.paintLines($('s' + w.n).parentNode, range(w.n, w.from, w.to).getClientRects(), 'word');
+  }
+
+  /* ---------------------------------------------------------------- сбор фразы */
+
+  function isPhrase(w) { return /\s/.test(sentence(w.n).slice(w.from, w.to)); }
+
+  /* Фраза после нажатия на слово next. Слово снаружи продолжает её, крайнее слово уходит, на среднем фраза заканчивается. */
+  function changed(old, next) {
+    var inside, w = { n: old.n, from: old.from, to: old.to };
+    if (next.from < old.from) w.from = next.from;
+    else if (next.to > old.to) w.to = next.to;
+    else {
+      inside = wordsOf(old.n).filter(function (x) { return x.from >= old.from && x.to <= old.to; });
+      if (inside.length < 2) return w;
+      if (next.from === old.from) w.from = inside[1].from;
+      else if (next.to === old.to) w.to = inside[inside.length - 2].to;
+      else w.to = next.to;
+    }
+    return w;
+  }
+
+  /* Перевод запрашивает кнопка, а не каждое нажатие: слов во фразе может быть сколько угодно. */
+  function collect(w) {
+    turn++;
+    busy = false;
+    word = w;
+    paintWord();
+    waiting = 'phrase';
+    ui.setHidden($('sheet'), true);
+    bar('Перевести', function () { openWord(word); });
+  }
+
+  function startPhrase() {
+    last = null;
+    collect(word);
+    ui.note('Нажимайте на слова, чтобы добавить их. Повторное нажатие убирает крайнее слово', null, range(word.n, word.from, word.to));
+  }
+
+  function tapPhrase(n, x, y) {
+    var next = !n || n === word.n ? wordAt(word.n, x, y, n ? 0 : 40) : null, now = new Date().getTime(), twice;
+    if (!next) {
+      if (n) ui.note('Фраза собирается внутри одного предложения', null, range(word.n, word.from, word.to));
+      return;
+    }
+    twice = last && last.from === next.from && now - last.at < 500;  /* двойное нажатие не убирает слово, которое само добавило */
+    last = { from: next.from, at: now };
+    ui.setHidden($('note'), true);
+    if (!twice) collect(changed(word, next));
   }
 
   function openWord(next) {
@@ -132,14 +187,7 @@
     if (found.entry) actions.push(link('Открыть в словарике', '/words/' + found.entry));
     else actions.push(button('Сохранить', 'main', function () { saveWord(found); }));
     if (found.state === 'ошибка') actions.push(button('Повторить', '', function () { showWord({ state: 'готовится', entry: found.entry }); lookUp(turn); }));
-    else actions.push(button('Выбрать фразу', '', function () {
-      waiting = 'phrase';
-      turn++;
-      busy = false;
-      ui.setHidden($('sheet'), true);
-      ui.refresh();
-      ui.note('Нажмите на другое слово этого предложения');
-    }));
+    else actions.push(button(isPhrase(word) ? 'Изменить фразу' : 'Выбрать фразу', '', startPhrase));
     parts.push(group(actions));
     show(parts, range(word.n, word.from, word.to));
   }
@@ -336,11 +384,17 @@
 
   hooks.opened = openBookmark;
   hooks.busy = function () { return busy; };
+  hooks.choosing = function () { return waiting === 'phrase'; };
 
   /* true: нажатие обработано здесь. */
   hooks.tap = function (el, x, y) {
-    var n = +el.getAttribute('data-s'), next;
-    if (waiting === 'passage') {
+    var n = el ? +el.getAttribute('data-s') : 0, next;
+    if (waiting === 'phrase') {
+      tapPhrase(n || (el ? -1 : 0), x, y);
+      return true;
+    }
+    if (!el) return false;
+    if (waiting === 'passage' || passage) {
       n = n || +el.getAttribute('data-from');
       choosePassage(Math.min(start, n), Math.max(start, n));
       waiting = null;
@@ -349,8 +403,8 @@
     if (!n || !ui.selected() || !el.classList.contains('sel')) return false;
     next = wordAt(n, x, y);
     if (!next) return false;
-    if (waiting === 'phrase' && word && word.n === n) next = { n: n, from: Math.min(word.from, next.from), to: Math.max(word.to, next.to) };
-    openWord(next);
+    if (word && word.n === n && isPhrase(word)) { last = null; collect(changed(word, next)); }
+    else openWord(next);
     return true;
   };
 
@@ -366,6 +420,7 @@
   /* Возвращает отметку после новой раскладки: загрузились шрифты или повернулся экран. */
   hooks.redraw = function () {
     var w = word, p = passage, o = opened, mine = turn, wasBusy = busy, open = !$('sheet').hasAttribute('hidden'), wait = waiting;
+    if (w && wait === 'phrase') return function () { collect(w); };
     if (w) return function () {
       word = w;
       paintWord();
