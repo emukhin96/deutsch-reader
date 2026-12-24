@@ -364,7 +364,7 @@ def test_font_size_keeps_sentence(open_reader, saved, kind):
     r.next(2)
     n = saved(r.first())
     r.page.click("#look")
-    r.page.select_option("#v-fs", "24")
+    r.choose("fs", "24")
     r.page.click("#view-done")
     pages = r.page.evaluate("[Reader.pageOf(%d), Reader.page()]" % n)
     assert pages[0] == pages[1] and saved() == n and not r.visible("#return")
@@ -373,8 +373,8 @@ def test_font_size_keeps_sentence(open_reader, saved, kind):
 def test_settings_survive_reload_and_stay_on_device(open_reader):
     r, other = open_reader().open(), open_reader("computer").open()
     r.page.click("#look")
-    r.page.select_option("#v-bg", "d")
-    r.page.select_option("#v-ff", "golos")
+    r.choose("bg", "d")
+    r.choose("ff", "golos")
     r.page.reload()
     r.page.wait_for_function("() => window.Reader && Reader.ready")
     assert r.page.evaluate("getComputedStyle(document.body).backgroundColor") == "rgb(27, 29, 35)"
@@ -387,7 +387,7 @@ def test_translation_can_be_hidden(open_reader):
     r = open_reader().open()
     before = r.page.evaluate("Reader.pages()")
     r.page.click("#look")
-    r.page.select_option("#v-tr", "hide")
+    r.choose("tr", "hide")
     r.page.click("#view-done")
     assert not r.visible(".ru >> nth=0")
     assert r.page.evaluate("Reader.pages()") < before
@@ -601,7 +601,10 @@ def test_s164_s166_pair_is_whole_on_one_page(open_reader, long_book, kind, view)
         r.open(f"/books/{long_book}/chapters/{chapter}")
         assert r.page.evaluate("Reader.pages()") > 1
         assert r.page.evaluate(SPLIT_PAIRS) == []
-        r.page.evaluate("v => ['ff', 'fs', 'lh', 'pd'].forEach((k, i) => { const e = document.getElementById('v-' + k); e.value = v[i]; e.onchange() })", list(view))
+        r.page.click("#look")
+        for name, value in zip(("ff", "fs", "lh", "pd"), view):
+            r.choose(name, value)
+        r.page.click("#view-done")
         r.page.wait_for_timeout(100)
         assert r.page.evaluate(SPLIT_PAIRS) == []
 
@@ -646,7 +649,7 @@ def test_s165_pair_taller_than_page(open_reader, long_book, con, kind):
 def test_hidden_translation_pages_keep_sentences_whole(open_reader, long_book):
     r = open_reader().open(f"/books/{long_book}/chapters/1")
     r.page.click("#look")
-    r.page.select_option("#v-tr", "hide")
+    r.choose("tr", "hide")
     r.page.click("#view-done")
     assert r.page.evaluate(SPLIT_PAIRS) == []
 
@@ -657,7 +660,9 @@ def test_hidden_translation_pages_keep_sentences_whole(open_reader, long_book):
 @pytest.mark.parametrize("lh", ["1.35", "1.5", "1.75"])
 def test_marks_are_solid_background(open_reader, kind, lh):
     r = open_reader(kind).open()
-    r.page.evaluate("v => { const e = document.getElementById('v-lh'); e.value = v; e.onchange() }", lh)
+    r.page.click("#look")
+    r.choose("lh", lh)
+    r.page.click("#view-done")
     r.page.wait_for_timeout(100)
     r.tap(4)
     report = r.page.evaluate("""() => {
@@ -678,7 +683,9 @@ def test_marks_are_solid_background(open_reader, kind, lh):
 @pytest.mark.parametrize("size", ["15", "17", "29"])
 def test_both_texts_have_one_size(open_reader, kind, size):
     r = open_reader(kind).open()
-    r.page.evaluate("v => { const e = document.getElementById('v-fs'); e.value = v; e.onchange() }", size)
+    r.page.click("#look")
+    r.choose("fs", size)
+    r.page.click("#view-done")
     look = "e => { const s = getComputedStyle(e); return [s.fontSize, s.lineHeight, s.fontFamily] }"
     assert r.page.locator(".par .de").first.evaluate(look) == r.page.locator(".par .ru").first.evaluate(look)
 
@@ -752,7 +759,7 @@ def test_edges_and_axes_match(open_reader, filled, kind, hide):
     page = r.page
     if hide:
         page.click("#look")
-        page.select_option("#v-tr", "hide")
+        r.choose("tr", "hide")
         page.click("#view-done")
     at = lambda selector, js: page.locator(selector).first.evaluate(js)
     left, _, _ = at("#text h2", TEXT)
@@ -763,7 +770,7 @@ def test_edges_and_axes_match(open_reader, filled, kind, hide):
     assert abs(at("#next", CENTER)[0] - axis) < 1
     assert abs(at("#prev", CENTER)[0] - (left + right - axis)) < 1
     page.click("#look")
-    assert abs(at("#view h2", TEXT)[0] - left) < 1 and abs(at("#view label", "e => e.getBoundingClientRect().left") - left) < 1
+    assert abs(at("#view h2", TEXT)[0] - left) < 1 and abs(at("#view .field", "e => e.getBoundingClientRect().left") - left) < 1
     assert abs(at("#view .close", CENTER)[0] - axis) < 1 and abs(at("#view .close", CENTER)[1] - at("#view h2", TEXT)[2]) < 1.5
     page.click("#view-done")
     r.tap(3)
@@ -846,3 +853,43 @@ def test_keyboard_focus_is_visible_on_computer(open_reader):
     r = open_reader("computer").open()
     r.page.keyboard.press("Tab")
     assert r.page.evaluate("getComputedStyle(document.activeElement).outlineStyle") == "solid"
+
+
+@ALL
+def test_choices_are_large_targets(open_reader, kind):
+    r = open_reader(kind).open()
+    page, least = r.page, 68 if kind == "kindle" else 56
+    page.click("#look")
+    for name in page.locator(".field").evaluate_all("es => es.map(e => e.id)"):
+        field = page.locator("#" + name).bounding_box()
+        assert field["height"] >= least and field["width"] >= 140, name
+        page.click(f"#{name} small")  # название поля тоже открывает варианты
+        boxes = [b.bounding_box() for b in page.locator(f"#{name}-list button").all()]
+        assert len(boxes) > 1 and all(b["height"] >= least and b["width"] >= 140 for b in boxes), name
+        sheet, bar = page.locator("#view").bounding_box(), page.locator(".turn").bounding_box()
+        assert boxes[0]["y"] > sheet["y"] and boxes[-1]["y"] + boxes[-1]["height"] <= bar["y"], "варианты видны без прокрутки"
+        # Касание в промежутке между вариантами достаётся соседнему варианту.
+        a, b = boxes[:2]
+        x, y = ((a["x"] + a["width"] + b["x"]) / 2, a["y"] + 20) if a["y"] == b["y"] else (a["x"] + 60, (a["y"] + a["height"] + b["y"]) / 2)
+        assert page.evaluate("p => document.elementFromPoint(p[0], p[1]).tagName", [x, y]) == "BUTTON"
+        page.click("#view-done")
+        assert r.visible("#fields") and not r.visible(f"#{name}-list")
+    page.click("#view-done")
+    assert not r.visible("#view")
+
+
+def test_choice_applies_and_returns_to_fields(open_reader):
+    r = open_reader().open()
+    r.page.click("#look")
+    r.page.click("#v-fs")
+    assert r.page.locator("#v-fs-list .main").inner_text() == "Средний" and r.page.locator("#view h2").inner_text() == "Размер букв"
+    r.page.locator("#v-fs-list button").last.dblclick()  # второе касание не открывает поле под пальцем
+    assert r.visible("#fields") and r.page.locator("#v-fs span").inner_text() == "Самый крупный"
+    assert r.page.locator(".de").first.evaluate("e => getComputedStyle(e).fontSize") == "29px"
+    r.page.wait_for_timeout(450)
+    r.page.click("#v-fs")
+    assert r.page.locator("#v-fs-list .main").inner_text() == "Самый крупный"
+    r.page.keyboard.press("Escape")
+    assert r.visible("#fields")
+    r.page.keyboard.press("Escape")
+    assert not r.visible("#view")
